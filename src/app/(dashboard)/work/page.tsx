@@ -1,435 +1,491 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { WorkSidebar } from "@/components/layout/WorkSidebar";
-import { 
-  Zap,
-  CheckCircle2,
+import {
+  Cpu,
+  Target,
+  TrendingUp,
+  Flame,
+  ChevronRight,
   Plus,
   Trash2,
-  Play,
-  Pause,
-  RotateCcw,
-  Brain,
-  ChevronUp,
-  ChevronDown,
-  Eye,
-  EyeOff,
-  BookOpen,
-  FolderHeart,
+  CheckCircle2,
+  Circle,
+  AlertCircle,
+  Bot,
+  Map,
+  Archive,
+  Database,
+  ArrowRight,
   Activity,
-  Settings,
+  Zap,
   Calendar,
-  Layers,
-  Sparkles,
-  Search,
-  BookMarked,
-  Bot
+  Clock,
+  BarChart3,
+  Shield,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { savePomodoroSession } from "@/app/actions/pomodoro";
 import Link from "next/link";
 
-// Types for Widget Grid System
-interface Widget {
+// ─── Static mock data (replace with DB calls) ───────────────────────────────
+const DAILY_DIRECTIVE = {
+  date: new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }),
+  order: "Your primary target is slipping. Realign focus to 'Deploy Alpha' within the next 4 hours. Eliminate low-signal activity.",
+  status: "OPERATIONAL",
+};
+
+const WEEKLY_DATA = [
+  { day: "Mon", habits: 5, completed: 4 },
+  { day: "Tue", habits: 5, completed: 5 },
+  { day: "Wed", habits: 5, completed: 3 },
+  { day: "Thu", habits: 5, completed: 5 },
+  { day: "Fri", habits: 5, completed: 4 },
+  { day: "Sat", habits: 5, completed: 2 },
+  { day: "Sun", habits: 5, completed: 0 },
+];
+
+const MOCK_METRICS = {
+  streak: 14,
+  forgeScore: 2840,
+  habitCompliance: 78,
+  pathwayProgress: 3,
+  pathwayTotal: 8,
+  prestigeTitle: "Strategist",
+};
+
+type Priority = "high" | "medium" | "low";
+
+interface TargetItem {
   id: string;
   title: string;
-  visible: boolean;
-  size: "full" | "half";
+  priority: Priority;
+  status: "active" | "achieved";
+  deadline?: string;
 }
 
-export default function WorkPage() {
-  // Widget Order & Visibility State (Notion Simulation)
-  const [widgets, setWidgets] = useState<Widget[]>([
-    { id: "mantoric_ai", title: "Mantoric AI Coach", visible: true, size: "full" },
-    { id: "life_dashboard", title: "Life Dashboard", visible: true, size: "full" },
-    { id: "knowledge_base", title: "Knowledge Base", visible: true, size: "half" },
-    { id: "journal", title: "Advanced Journal", visible: true, size: "half" }
-  ]);
-  const [showConfig, setShowConfig] = useState(false);
+const MOCK_TARGETS: TargetItem[] = [
+  { id: "t1", title: "Deploy Alpha — Production Release", priority: "high", status: "active", deadline: "Jun 20" },
+  { id: "t2", title: "Complete Pathway Step 3: Orbital Mechanics", priority: "high", status: "active", deadline: "Jun 25" },
+  { id: "t3", title: "Finish 'The Art of War' synthesis note", priority: "medium", status: "active", deadline: "Jun 30" },
+  { id: "t4", title: "Set up weekly review protocol", priority: "low", status: "active" },
+];
 
-  // Widget Reordering Functions
-  const moveWidget = (index: number, direction: "up" | "down") => {
-    const nextIndex = direction === "up" ? index - 1 : index + 1;
-    if (nextIndex < 0 || nextIndex >= widgets.length) return;
-    
-    const updated = [...widgets];
-    const temp = updated[index];
-    updated[index] = updated[nextIndex];
-    updated[nextIndex] = temp;
-    setWidgets(updated);
-  };
+const MOCK_HABITS = [
+  { id: "h1", name: "Morning Cold Protocol", completed: true },
+  { id: "h2", name: "2h Deep Work Block", completed: true },
+  { id: "h3", name: "Physical Training", completed: false },
+  { id: "h4", name: "Reading — 30min", completed: true },
+  { id: "h5", name: "No Social Media Before 12pm", completed: false },
+];
 
-  const toggleWidgetVisibility = (id: string) => {
-    setWidgets(prev => prev.map(w => w.id === id ? { ...w, visible: !w.visible } : w));
-  };
+// ─── Subcomponents ───────────────────────────────────────────────────────────
 
+function DailyDirectiveWidget() {
+  const [visible, setVisible] = useState(false);
 
-
-  // State 4: Knowledge Base (Second Brain)
-  const [notes, setNotes] = useState([
-    { id: "n1", title: "Stoic Metaphor of the Archer", category: "Philosophy", excerpt: "An archer does everything to hit the target, but the actual hit is not fully in their control...", date: "24.05.2026" },
-    { id: "n2", title: "Domain-Driven Design Principles", category: "Software", excerpt: "Aggregates form boundaries around entities that state modify together. Keep them small.", date: "22.05.2026" }
-  ]);
-  const [newNoteTitle, setNewNoteTitle] = useState("");
-  const [newNoteCategory, setNewNoteCategory] = useState("General");
-  const [newNoteExcerpt, setNewNoteExcerpt] = useState("");
-
-  // State 5: Advanced Journal
-  const [journalMood, setJournalMood] = useState("Focused");
-  const [journalText, setJournalText] = useState("");
-  const [journalEntries, setJournalEntries] = useState([
-    { id: "j1", text: "The morning breeze cleared my mind. Today I will focus on coding and philosophical readings. I have shut down all distractions.", mood: "Focused", time: "08:30" }
-  ]);
-
-
-
-  const handleAddNote = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newNoteTitle.trim()) return;
-    setNotes(prev => [
-      {
-        id: `n_${Date.now()}`,
-        title: newNoteTitle.trim(),
-        category: newNoteCategory,
-        excerpt: newNoteExcerpt.trim() || "Empty note content...",
-        date: "Today"
-      },
-      ...prev
-    ]);
-    setNewNoteTitle("");
-    setNewNoteExcerpt("");
-  };
-
-  const handleJournalSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!journalText.trim()) return;
-    setJournalEntries(prev => [
-      {
-        id: `j_${Date.now()}`,
-        text: journalText.trim(),
-        mood: journalMood,
-        time: "Now"
-      },
-      ...prev
-    ]);
-    setJournalText("");
-  };
-
-
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(true), 150);
+    return () => clearTimeout(timer);
+  }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 selection:text-foreground relative">
-      <div className="mx-auto max-w-[1550px] w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        
-        {/* Workspace Layout Container */}
+    <div
+      className={cn(
+        "elite-card col-span-12 relative overflow-hidden transition-all duration-500",
+        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
+      )}
+    >
+      {/* Background grid pattern */}
+      <div
+        className="absolute inset-0 opacity-[0.03] pointer-events-none"
+        style={{
+          backgroundImage: "repeating-linear-gradient(0deg, transparent, transparent 28px, rgba(255,255,255,0.5) 28px, rgba(255,255,255,0.5) 29px), repeating-linear-gradient(90deg, transparent, transparent 28px, rgba(255,255,255,0.5) 28px, rgba(255,255,255,0.5) 29px)",
+        }}
+      />
+
+      <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div className="space-y-3 flex-1">
+          <div className="flex items-center gap-3">
+            <span className="label-sm">{DAILY_DIRECTIVE.date}</span>
+            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-neon-cyan/30 bg-neon-cyan/5 text-neon-cyan text-[9px] font-black tracking-widest uppercase">
+              <span className="h-1.5 w-1.5 rounded-full bg-neon-cyan animate-pulse-neon" />
+              {DAILY_DIRECTIVE.status}
+            </span>
+          </div>
+          <p className="text-foreground text-sm font-medium leading-relaxed max-w-2xl terminal">
+            <span className="text-muted-foreground mr-2">&gt;</span>
+            {DAILY_DIRECTIVE.order}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="text-right space-y-0.5">
+            <p className="label-sm">Forge Score</p>
+            <p className="text-2xl font-black text-foreground tracking-tight">{MOCK_METRICS.forgeScore.toLocaleString()}</p>
+          </div>
+          <div className="h-10 w-px bg-border" />
+          <div className="text-right space-y-0.5">
+            <p className="label-sm">Streak</p>
+            <p className="text-2xl font-black text-foreground tracking-tight">{MOCK_METRICS.streak}<span className="text-sm text-muted-foreground ml-0.5">d</span></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DataEngineWidget() {
+  const maxCompleted = Math.max(...WEEKLY_DATA.map(d => d.habits));
+
+  return (
+    <div className="elite-card col-span-12 lg:col-span-7 space-y-5">
+      <div className="flex items-center justify-between">
+        <div className="space-y-0.5">
+          <p className="label-sm">Data Engine</p>
+          <h3 className="text-base font-bold tracking-tight">Weekly Performance</h3>
+        </div>
+        <div className="flex items-center gap-4">
+          <div className="text-right">
+            <p className="label-sm">Compliance</p>
+            <p className="text-lg font-black">{MOCK_METRICS.habitCompliance}%</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Bar Chart */}
+      <div className="flex items-end justify-between gap-2 h-28">
+        {WEEKLY_DATA.map((d, i) => {
+          const pct = (d.completed / d.habits) * 100;
+          const isToday = i === 5; // Saturday mock
+          return (
+            <div key={d.day} className="flex flex-col items-center gap-2 flex-1">
+              <div className="relative w-full flex items-end" style={{ height: "80px" }}>
+                {/* Track */}
+                <div className="absolute bottom-0 left-0 right-0 h-full rounded-sm bg-white/[0.04]" />
+                {/* Fill */}
+                <div
+                  className={cn(
+                    "relative w-full rounded-sm transition-all duration-700",
+                    isToday ? "bg-primary" : pct >= 80 ? "bg-neon-cyan/60" : pct >= 50 ? "bg-white/40" : "bg-white/20"
+                  )}
+                  style={{ height: `${Math.max(pct, 4)}%` }}
+                />
+              </div>
+              <span className={cn("text-[9px] font-bold", isToday ? "text-primary" : "text-muted-foreground")}>
+                {d.day}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Metric rows */}
+      <div className="grid grid-cols-3 gap-3 pt-2 border-t border-border">
+        {[
+          { label: "Pathway Progress", value: `${MOCK_METRICS.pathwayProgress}/${MOCK_METRICS.pathwayTotal}`, icon: Map },
+          { label: "Prestige Title", value: MOCK_METRICS.prestigeTitle, icon: Shield },
+          { label: "Active Targets", value: MOCK_TARGETS.filter(t => t.status === "active").length, icon: Target },
+        ].map(m => (
+          <div key={m.label} className="panel flex items-center gap-3">
+            <m.icon className="h-4 w-4 text-muted-foreground shrink-0" />
+            <div>
+              <p className="label-sm">{m.label}</p>
+              <p className="text-sm font-bold text-foreground">{m.value}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function HabitPulseWidget() {
+  const [habits, setHabits] = useState(MOCK_HABITS);
+
+  const toggle = (id: string) => {
+    setHabits(prev => prev.map(h => h.id === id ? { ...h, completed: !h.completed } : h));
+  };
+
+  const completedCount = habits.filter(h => h.completed).length;
+
+  return (
+    <div className="elite-card col-span-12 lg:col-span-5 space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="label-sm">Habit Pulse</p>
+          <h3 className="text-base font-bold tracking-tight">Today</h3>
+        </div>
+        <div className="flex items-center gap-2">
+          <div className="text-right">
+            <p className="text-lg font-black">{completedCount}<span className="text-muted-foreground text-sm font-normal">/{habits.length}</span></p>
+          </div>
+          <Link href="/work/habits" className="p-1.5 rounded-lg hover:bg-white/5 text-muted-foreground hover:text-foreground transition-colors">
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+
+      {/* Progress bar */}
+      <div className="h-1.5 bg-white/[0.06] rounded-full overflow-hidden">
+        <div
+          className="h-full analytics-bar transition-all duration-500"
+          style={{ width: `${(completedCount / habits.length) * 100}%` }}
+        />
+      </div>
+
+      <div className="space-y-1.5">
+        {habits.map(h => (
+          <button
+            key={h.id}
+            onClick={() => toggle(h.id)}
+            className={cn(
+              "w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border text-left transition-all duration-150 cursor-pointer group",
+              h.completed
+                ? "bg-white/[0.03] border-white/[0.06] text-muted-foreground"
+                : "bg-transparent border-transparent hover:bg-white/[0.03] hover:border-border text-foreground"
+            )}
+          >
+            {h.completed
+              ? <CheckCircle2 className="h-4 w-4 text-primary shrink-0" />
+              : <Circle className="h-4 w-4 text-muted-foreground group-hover:text-foreground shrink-0 transition-colors" />
+            }
+            <span className={cn("text-xs font-semibold", h.completed && "line-through")}>{h.name}</span>
+          </button>
+        ))}
+      </div>
+
+      <Link href="/work/habits" className="flex items-center gap-2 text-xs text-muted-foreground hover:text-foreground transition-colors pt-1">
+        <Plus className="h-3.5 w-3.5" />
+        <span>Add habit</span>
+      </Link>
+    </div>
+  );
+}
+
+function TargetBoardWidget() {
+  const [targets, setTargets] = useState<TargetItem[]>(MOCK_TARGETS);
+  const [newTitle, setNewTitle] = useState("");
+  const [newPriority, setNewPriority] = useState<Priority>("medium");
+  const [filter, setFilter] = useState<Priority | "all">("all");
+
+  const addTarget = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+    setTargets(prev => [
+      {
+        id: `t_${Date.now()}`,
+        title: newTitle.trim(),
+        priority: newPriority,
+        status: "active",
+      },
+      ...prev,
+    ]);
+    setNewTitle("");
+  };
+
+  const toggleStatus = (id: string) => {
+    setTargets(prev =>
+      prev.map(t => t.id === id ? { ...t, status: t.status === "active" ? "achieved" : "active" } : t)
+    );
+  };
+
+  const remove = (id: string) => {
+    setTargets(prev => prev.filter(t => t.id !== id));
+  };
+
+  const filtered = filter === "all" ? targets : targets.filter(t => t.priority === filter);
+
+  const priorityConfig: Record<Priority, { label: string; className: string }> = {
+    high: { label: "HIGH", className: "priority-high" },
+    medium: { label: "MED", className: "priority-medium" },
+    low: { label: "LOW", className: "priority-low" },
+  };
+
+  return (
+    <div className="elite-card col-span-12 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <p className="label-sm">Target Board</p>
+          <h3 className="text-base font-bold tracking-tight">Priority Matrix</h3>
+        </div>
+
+        {/* Filters */}
+        <div className="flex items-center gap-1">
+          {(["all", "high", "medium", "low"] as const).map(f => (
+            <button
+              key={f}
+              onClick={() => setFilter(f)}
+              className={cn(
+                "px-3 py-1.5 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer",
+                filter === f
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground hover:bg-white/5"
+              )}
+            >
+              {f === "all" ? "All" : f}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Add target form */}
+      <form onSubmit={addTarget} className="flex gap-2">
+        <input
+          type="text"
+          value={newTitle}
+          onChange={e => setNewTitle(e.target.value)}
+          placeholder="Define your next target..."
+          className="flex-1 bg-input border border-border rounded-lg px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground outline-none focus:border-primary/40 transition-colors"
+        />
+        <select
+          value={newPriority}
+          onChange={e => setNewPriority(e.target.value as Priority)}
+          className="bg-input border border-border rounded-lg px-2 text-[10px] font-bold text-foreground outline-none cursor-pointer"
+        >
+          <option value="high">HIGH</option>
+          <option value="medium">MED</option>
+          <option value="low">LOW</option>
+        </select>
+        <button
+          type="submit"
+          className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors cursor-pointer"
+        >
+          <Plus className="h-4 w-4" />
+        </button>
+      </form>
+
+      {/* Target list */}
+      <div className="space-y-2">
+        {filtered.length === 0 && (
+          <p className="text-center text-muted-foreground text-xs py-8">No targets at this priority level.</p>
+        )}
+        {filtered.map(t => (
+          <div
+            key={t.id}
+            className={cn(
+              "flex items-center gap-3 px-3 py-3 rounded-lg border transition-all duration-150 group",
+              t.status === "achieved"
+                ? "bg-white/[0.02] border-white/[0.04] opacity-50"
+                : "bg-transparent border-border hover:border-white/12"
+            )}
+          >
+            {/* Priority chip */}
+            <span className={cn("px-2 py-0.5 rounded text-[9px] font-black border shrink-0", priorityConfig[t.priority].className)}>
+              {priorityConfig[t.priority].label}
+            </span>
+
+            {/* Title */}
+            <span className={cn(
+              "flex-1 text-xs font-semibold",
+              t.status === "achieved" ? "line-through text-muted-foreground" : "text-foreground"
+            )}>
+              {t.title}
+            </span>
+
+            {/* Deadline */}
+            {t.deadline && (
+              <span className="text-[10px] text-muted-foreground font-medium shrink-0 hidden sm:block">
+                {t.deadline}
+              </span>
+            )}
+
+            {/* Actions */}
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+              <button
+                onClick={() => toggleStatus(t.id)}
+                className="p-1.5 rounded hover:bg-white/5 text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+                title={t.status === "active" ? "Mark achieved" : "Reactivate"}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                onClick={() => remove(t.id)}
+                className="p-1.5 rounded hover:bg-white/5 text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
+              >
+                <Trash2 className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function QuickLinksWidget() {
+  const links = [
+    { label: "AI Valet", desc: "Get your operational brief", href: "/work/mantoric-ai", icon: Bot, accent: "text-neon-cyan" },
+    { label: "Pathways", desc: "Continue your discipline tree", href: "/work/pathways", icon: Map, accent: "text-primary" },
+    { label: "The Vault", desc: "Curated deep-learning material", href: "/work/vault", icon: Archive, accent: "text-neon-amber" },
+    { label: "Knowledge Base", desc: "Your private second brain", href: "/work/knowledge-base", icon: Database, accent: "text-primary" },
+  ];
+
+  return (
+    <div className="col-span-12 grid grid-cols-2 lg:grid-cols-4 gap-3">
+      {links.map(l => (
+        <Link
+          key={l.href}
+          href={l.href}
+          className="panel flex flex-col gap-3 hover:border-white/12 hover:bg-white/[0.03] transition-all duration-150 group"
+        >
+          <l.icon className={cn("h-5 w-5", l.accent)} />
+          <div>
+            <p className="text-xs font-bold text-foreground">{l.label}</p>
+            <p className="text-[10px] text-muted-foreground leading-snug mt-0.5">{l.desc}</p>
+          </div>
+          <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-foreground group-hover:translate-x-0.5 transition-all mt-auto" />
+        </Link>
+      ))}
+    </div>
+  );
+}
+
+// ─── Page ────────────────────────────────────────────────────────────────────
+
+export default function CommandCenterPage() {
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto max-w-[1600px] w-full px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          
-          {/* Left Column: Fixed Workspace Sidebar - Sticky */}
-          <aside className="hidden lg:block lg:col-span-3 xl:col-span-2 sticky top-[5.5rem] self-start">
+
+          {/* Sidebar */}
+          <aside className="hidden lg:block lg:col-span-2 sticky top-[4.5rem] self-start">
             <WorkSidebar />
           </aside>
 
-          {/* Center/Main Column: Notion-style Personal OS Dashboard (10 Cols on XL) */}
-          <main className="lg:col-span-9 xl:col-span-10 space-y-6 pb-20">
-            
-            {/* Notion Style Premium Header banner */}
-            <header className="relative w-full py-4 flex flex-col justify-between min-h-[120px]">
-              <div className="absolute right-8 top-1/2 -translate-y-1/2 opacity-[0.02] scale-[2.5] pointer-events-none text-primary">
-                <Layers className="w-24 h-24 stroke-[1.5]" />
-              </div>
+          {/* Main Content */}
+          <main className="lg:col-span-10 space-y-5 pb-20">
 
-              <div className="relative z-10 space-y-3 max-w-2xl">
-                <div className="inline-flex items-center gap-2 text-primary text-[10px] font-bold uppercase tracking-wider select-none">
-                  <Layers className="w-3.5 h-3.5" />
-                  Personal Operating System
+            {/* Page Header */}
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Cpu className="h-3.5 w-3.5" />
+                  <span className="label-sm" style={{ color: "inherit" }}>Command Center</span>
                 </div>
-                <h1 className="text-3xl md:text-4xl font-black tracking-tight text-white leading-none mt-1">
-                  Sanctum OS
-                </h1>
-                <p className="text-slate-400 text-sm font-medium">
-                  The second home for your mind. Manage your projects, learning process, and daily discipline from a single hub.
-                </p>
+                <h1 className="text-2xl font-black tracking-tight">Good morning.</h1>
               </div>
+              <Link
+                href="/work/mantoric-ai"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition-colors"
+              >
+                <Bot className="h-3.5 w-3.5" />
+                <span className="hidden sm:block">Open AI Valet</span>
+              </Link>
+            </div>
 
-              {/* Action Toolbar */}
-              <div className="relative z-10 flex items-center justify-between border-t border-white/5 pt-4 mt-6">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">
-                  Notion All-in-One OS v1.0
-                </span>
-                
-                <div className="flex gap-2">
-                  <Button 
-                    onClick={() => setShowConfig(!showConfig)}
-                    variant="ghost" 
-                    className="h-8.5 px-3 rounded-xl border border-white/5 hover:border-white/10 hover:bg-white/5 text-[10px] font-bold text-slate-400 hover:text-white uppercase tracking-wider transition-none flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Settings className="w-3.5 h-3.5" />
-                    <span>Customize</span>
-                  </Button>
-
-                  <Link 
-                    href="/work/deep-sessions"
-                    className="h-8.5 px-4 rounded-xl bg-white text-black font-extrabold text-[10px] uppercase tracking-wider shadow-sm flex items-center gap-1.5 cursor-pointer hover:bg-slate-200 transition-colors"
-                  >
-                    <Zap className="w-3.5 h-3.5" />
-                    <span>Focus</span>
-                  </Link>
-                </div>
-              </div>
-            </header>
-
-            {/* Widget Config Drawer */}
-            {showConfig && (
-              <div className="soft-card bg-gradient-to-b from-[#151515] to-[#121212] border-white/10 p-5 rounded-2xl space-y-4 animate-in slide-in-from-top-3">
-                <div className="flex items-center justify-between border-b border-white/5 pb-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-white">Dashboard Widget Settings</h3>
-                  <span className="text-[10px] text-slate-500 font-semibold">Click to toggle visibility</span>
-                </div>
-                <div className="flex flex-wrap gap-2.5">
-                  {widgets.map((widget) => (
-                    <button
-                      key={widget.id}
-                      onClick={() => toggleWidgetVisibility(widget.id)}
-                      className={cn(
-                        "px-3 py-1.5 rounded-lg border text-[10px] font-bold uppercase tracking-wider flex items-center gap-2 cursor-pointer transition-none",
-                        widget.visible 
-                          ? "bg-[#10B981]/10 border-[#10B981]/30 text-[#34D399]" 
-                          : "bg-black/40 border-white/5 text-slate-500 hover:text-slate-300"
-                      )}
-                    >
-                      {widget.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                      <span>{widget.title}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Notion Widget Grid Stream */}
-            <div className="grid grid-cols-2 md:grid-cols-12 gap-4 md:gap-6">
-              
-              {widgets
-                .filter(w => w.visible)
-                .map((widget, index) => {
-                  
-                  // Common Header controls for Widget reordering
-                  const renderWidgetHeader = (icon: any, accentColor: string = "text-[#34D399]") => (
-                    <div className="flex items-center justify-between border-b border-white/5 pb-3">
-                      <div className="flex items-center gap-3">
-                        <div className={cn("p-2 rounded-xl bg-white/5 border border-white/5", accentColor)}>
-                          {React.createElement(icon, { className: "w-5 h-5" })}
-                        </div>
-                        <h3 className="font-extrabold text-white text-base tracking-tight">{widget.title}</h3>
-                      </div>
-                      
-                      {/* Notion Widget Controls */}
-                      <div className="flex items-center gap-1.5 opacity-40 hover:opacity-100 transition-opacity">
-                        <button 
-                          onClick={() => moveWidget(index, "up")}
-                          disabled={index === 0}
-                          className="p-1 rounded hover:bg-white/5 text-slate-400 hover:text-white disabled:opacity-30 transition-none cursor-pointer"
-                        >
-                          <ChevronUp className="w-4 h-4" />
-                        </button>
-                        <button 
-                          onClick={() => moveWidget(index, "down")}
-                          disabled={index === widgets.length - 1}
-                          className="p-1 rounded hover:bg-white/5 text-slate-400 hover:text-white disabled:opacity-30 transition-none cursor-pointer"
-                        >
-                          <ChevronDown className="w-4 h-4" />
-                        </button>
-                        <button 
-                          onClick={() => toggleWidgetVisibility(widget.id)}
-                          className="p-1 rounded hover:bg-white/5 text-slate-400 hover:text-red-400 transition-none cursor-pointer"
-                        >
-                          <EyeOff className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-
-                  // Widget Content Cases
-                  switch (widget.id) {
-                    
-                    // 1. Life Dashboard (Full Width widget containing Pomodoro)
-                    case "life_dashboard":
-                      return (
-                        <div key={widget.id} className="col-span-2 md:col-span-12 soft-card bg-gradient-to-b from-[#121212] to-[#0D0D0D] border-white/10 p-6 rounded-2xl shadow-xl space-y-6">
-                          {renderWidgetHeader(Sparkles, "text-[#34D399]")}
-                          
-                          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-                            
-                            <div className="lg:col-span-12 space-y-5">
-                              <div className="p-4 rounded-xl bg-black/40 border border-white/5 relative overflow-hidden">
-                                <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block mb-1">Sanctum Quote</span>
-                                <p className="text-slate-200 text-sm italic font-medium leading-relaxed">
-                                  "The obstacle is the way. Every difficulty you face is a live training session designed to develop your muscles of discipline and wisdom."
-                                </p>
-                              </div>
-                              
-                              <div className="grid grid-cols-2 gap-4">
-                                <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-1">
-                                  <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block">System Status</span>
-                                  <span className="text-xl font-extrabold text-[#34D399]">All Systems Nominal</span>
-                                </div>
-                                <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-1">
-                                  <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest block">Affirmation</span>
-                                  <span className="text-xs font-bold text-slate-300 block truncate leading-relaxed">My mind is calm, my resolve is clear.</span>
-                                </div>
-                              </div>
-                            </div>
-
-                          </div>
-                        </div>
-                      );
-
-                    // 2. Mantoric AI Coach (Full Width widget)
-                    case "mantoric_ai":
-                      return (
-                        <div key={widget.id} className="col-span-2 md:col-span-12 soft-card relative overflow-hidden bg-gradient-to-br from-[#10B981]/10 via-[#121212] to-[#121212] border-[#10B981]/20 p-6 rounded-2xl shadow-xl space-y-6">
-                          <div className="absolute top-0 right-0 p-6 opacity-[0.03] scale-[3] pointer-events-none">
-                            <Bot className="w-16 h-16 text-[#10B981]" />
-                          </div>
-                          {renderWidgetHeader(Bot, "text-[#10B981]")}
-                          
-                          <div className="relative z-10 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-                            <div className="md:col-span-8 space-y-4">
-                              <h4 className="text-xl font-black text-white tracking-tight">Your Personal Mastery Coach</h4>
-                              <p className="text-slate-400 text-sm leading-relaxed max-w-lg">
-                                Mantoric AI is designed to observe your habits, analyze your work sessions, and guide you towards peak performance using stoic principles and data-driven insights.
-                              </p>
-                            </div>
-                            <div className="md:col-span-4 flex justify-end">
-                              <Link 
-                                href="/work/mantoric-ai"
-                                className="w-full md:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-[#10B981] to-[#34D399] text-black font-extrabold text-xs uppercase tracking-widest shadow-lg shadow-[#10B981]/20 flex items-center justify-center gap-2 transition-transform hover:scale-105"
-                              >
-                                <Bot className="w-4 h-4" />
-                                Start Session
-                              </Link>
-                            </div>
-                          </div>
-                        </div>
-                      );
-
-                    // 4. Knowledge Base (Half Width widget)
-                    case "knowledge_base":
-                      return (
-                        <div key={widget.id} className="col-span-1 md:col-span-6 soft-card bg-gradient-to-b from-[#121212] to-[#0D0D0D] border-white/10 p-6 rounded-2xl shadow-xl space-y-5">
-                          {renderWidgetHeader(BookMarked, "text-[#34D399]")}
-                          
-                          <form onSubmit={handleAddNote} className="space-y-2.5">
-                            <div className="flex gap-2">
-                              <input
-                                type="text"
-                                placeholder="Title..."
-                                value={newNoteTitle}
-                                onChange={(e) => setNewNoteTitle(e.target.value)}
-                                className="flex-1 bg-black/40 border border-white/5 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#10B981]/30 transition-none"
-                              />
-                              <select 
-                                value={newNoteCategory}
-                                onChange={(e) => setNewNoteCategory(e.target.value)}
-                                className="bg-black/40 border border-white/5 rounded-xl px-2 text-[10px] font-bold text-slate-400 outline-none"
-                              >
-                                <option value="Philosophy">Philosophy</option>
-                                <option value="Software">Software</option>
-                                <option value="General">General</option>
-                              </select>
-                            </div>
-                            <div className="flex gap-2">
-                              <input
-                                type="text"
-                                placeholder="Summary or short description..."
-                                value={newNoteExcerpt}
-                                onChange={(e) => setNewNoteExcerpt(e.target.value)}
-                                className="flex-1 bg-black/40 border border-white/5 rounded-xl px-3 py-2 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#10B981]/30 transition-none"
-                              />
-                              <Button type="submit" className="h-9 px-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 text-white cursor-pointer shrink-0 transition-none">
-                                <Plus className="w-4 h-4" />
-                              </Button>
-                            </div>
-                          </form>
-
-                          <div className="space-y-3 max-h-[180px] overflow-y-auto pr-1 no-scrollbar">
-                            {notes.map((note) => (
-                              <div key={note.id} className="p-3 rounded-xl bg-black/30 border border-white/5 space-y-1">
-                                <div className="flex justify-between items-center">
-                                  <span className="text-[9px] font-bold text-[#34D399] uppercase tracking-wider">{note.category}</span>
-                                  <span className="text-[8px] text-slate-500">{note.date}</span>
-                                </div>
-                                <h4 className="text-xs font-bold text-white">{note.title}</h4>
-                                <p className="text-[10px] text-slate-400 leading-normal line-clamp-2">{note.excerpt}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-
-                    // 5. Advanced Journal (Half Width widget)
-                    case "journal":
-                      return (
-                        <div key={widget.id} className="col-span-1 md:col-span-6 soft-card bg-gradient-to-b from-[#121212] to-[#0D0D0D] border-white/10 p-6 rounded-2xl shadow-xl space-y-5">
-                          {renderWidgetHeader(BookOpen, "text-[#22D3EE]")}
-                          
-                          <form onSubmit={handleJournalSubmit} className="space-y-3">
-                            <textarea
-                              placeholder="Write your daily reflections honestly here..."
-                              value={journalText}
-                              onChange={(e) => setJournalText(e.target.value)}
-                              className="w-full bg-black/40 border border-white/5 rounded-xl p-3 text-xs text-white placeholder:text-slate-500 outline-none focus:border-[#10B981]/30 min-h-[70px] resize-none transition-none"
-                            />
-                            <div className="flex justify-between items-center">
-                              <div className="flex gap-1.5">
-                                {["Focused", "Reflection", "Stoic"].map((mood) => (
-                                  <button
-                                    key={mood}
-                                    type="button"
-                                    onClick={() => setJournalMood(mood)}
-                                    className={cn(
-                                      "px-2.5 py-1 rounded text-[9px] font-bold uppercase tracking-wider transition-none",
-                                      journalMood === mood 
-                                        ? "bg-white/10 text-white border border-white/15" 
-                                        : "text-slate-500 hover:text-slate-300"
-                                    )}
-                                  >
-                                    {mood === "Focused" ? "Focus" : mood === "Reflection" ? "Reflection" : "Stoic"}
-                                  </button>
-                                ))}
-                              </div>
-                              <Button type="submit" disabled={!journalText.trim()} className="h-8 px-4 rounded-lg bg-gradient-to-r from-[#10B981] to-[#34D399] text-black font-extrabold text-[10px] uppercase transition-none cursor-pointer">
-                                Save
-                              </Button>
-                            </div>
-                          </form>
-
-                          <div className="space-y-3.5 max-h-[160px] overflow-y-auto pr-1 no-scrollbar">
-                            {journalEntries.map((entry) => (
-                              <div key={entry.id} className="p-3 rounded-xl bg-black/20 border border-white/5 space-y-1">
-                                <div className="flex justify-between items-center">
-                                  <span className="text-[8px] font-bold text-slate-500">{entry.time}</span>
-                                  <span className="text-[8px] font-bold text-[#22D3EE] uppercase tracking-widest">{entry.mood}</span>
-                                </div>
-                                <p className="text-[11px] text-slate-300 leading-relaxed">{entry.text}</p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-
-                    default:
-                      return null;
-                  }
-                })}
-
+            {/* Widget Grid */}
+            <div className="grid grid-cols-12 gap-4">
+              <DailyDirectiveWidget />
+              <DataEngineWidget />
+              <HabitPulseWidget />
+              <TargetBoardWidget />
+              <QuickLinksWidget />
             </div>
 
           </main>
-
         </div>
-
       </div>
     </div>
   );
