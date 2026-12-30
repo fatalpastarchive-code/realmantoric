@@ -4,7 +4,7 @@ export const ROOMS = [
   { id: "real-talk", name: "Real Talk", about: "The heavy stuff. Listen first." },
   { id: "training", name: "Training", about: "Lifting, running, recovering." },
   { id: "history", name: "History & Strategy", about: "Wars, empires, maps and what-ifs." },
-  { id: "books-film", name: "Books & Film", about: "What you read and watched." },
+  { id: "books-film", name: "Culture", about: "What you read, watched, played and heard." },
   { id: "work", name: "Work & Money", about: "Jobs, projects, bills." },
 ] as const;
 

@@ -2,24 +2,42 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, count, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
   applications,
+  badges,
   entries,
+  entryRespects,
+  eventGuests,
+  events,
   follows,
+  journeys,
   members,
   mutes,
   notices,
   replies,
   reports,
   respects,
+  saves,
+  switches,
   threads,
+  tours,
+  verdicts,
+  words,
   works,
+  type NoticeKind,
+  type WorkKind,
 } from "@/db/schema";
+import { BADGES, findTeamBadge, RANKS, TEAM } from "@/lib/badges";
+import { fetchWork, lookUp, type Found } from "@/lib/lookup";
 import { LIMITS, REPORT_REASONS } from "@/lib/limits";
 import { ROOM_IDS } from "@/lib/rooms";
+import { KIND_IDS } from "@/lib/shelf";
+import { findTag } from "@/lib/tags";
+import { today } from "@/lib/time";
+import { tooMuch } from "@/lib/throttle";
 import { getViewer, isApproved, type ApprovedViewer } from "@/lib/viewer";
 
 /** Every function in this file can be called with a plain POST request, so each one checks the caller itself. */
@@ -32,6 +50,7 @@ const MINUTE = 60_000;
 async function member(): Promise<ApprovedViewer> {
   const viewer = await getViewer();
   if (!isApproved(viewer)) throw new Error("Members only.");
+  if (await tooMuch(viewer.id, "write")) throw new Error("Too fast. Wait a minute.");
   return viewer;
 }
 
@@ -52,7 +71,7 @@ function firstError(error: z.ZodError): FormState {
   return { error: error.issues[0]?.message ?? "Check the form and try again." };
 }
 
-async function notify(to: number, actor: number, kind: "reply" | "mention" | "respect" | "follow", threadId?: number) {
+async function notify(to: number, actor: number, kind: NoticeKind, threadId?: number, workId?: number) {
   if (to === actor) return;
   const muted = await db
     .select({ id: mutes.memberId })
@@ -61,7 +80,7 @@ async function notify(to: number, actor: number, kind: "reply" | "mention" | "re
     .get();
   if (muted) return;
 
-  if (kind === "respect" || kind === "follow") {
+  if (kind === "respect" || kind === "follow" || kind === "review" || kind === "badge") {
     // Toggling on and off must not send the same notice twice.
     await db
       .delete(notices)
@@ -71,10 +90,11 @@ async function notify(to: number, actor: number, kind: "reply" | "mention" | "re
           eq(notices.actorId, actor),
           eq(notices.kind, kind),
           threadId ? eq(notices.threadId, threadId) : undefined,
+          workId ? eq(notices.workId, workId) : undefined,
         ),
       );
   }
-  await db.insert(notices).values({ memberId: to, actorId: actor, kind, threadId });
+  await db.insert(notices).values({ memberId: to, actorId: actor, kind, threadId, workId });
 }
 
 async function notifyMentions(text: string, actor: number, threadId: number, skip: number[] = []) {
@@ -113,6 +133,7 @@ export async function submitApplication(_: FormState, form: FormData): Promise<F
   const viewer = await getViewer();
   if (!viewer) redirect("/sign-in");
   if (viewer.status !== "new") return { error: "You have already applied." };
+  if (await tooMuch(viewer.id, "write")) return { error: "Too many tries. Wait a minute." };
 
   const parsed = applicationSchema.safeParse({
     username: field(form, "username"),
@@ -144,6 +165,7 @@ export async function submitApplication(_: FormState, form: FormData): Promise<F
 // ── Writing ─────────────────────────────────────────────
 
 const threadSchema = z.object({
+  tag: z.string().refine((t) => t === "" || findTag(t), "Choose a type from the list."),
   room: z.enum(ROOM_IDS, { message: "Choose a room." }),
   title: z.string().max(LIMITS.title, `Keep the title under ${LIMITS.title} characters.`),
   body: z
@@ -165,11 +187,17 @@ async function postingTooFast(memberId: number) {
 export async function createThread(_: FormState, form: FormData): Promise<FormState> {
   const viewer = await member();
   const parsed = threadSchema.safeParse({
+    tag: field(form, "tag"),
     room: field(form, "room"),
     title: field(form, "title"),
     body: field(form, "body"),
   });
   if (!parsed.success) return firstError(parsed.error);
+
+  if (parsed.data.tag === "weekly") {
+    if (!viewer.isAdmin) return { error: "Only admins open the topic of the week." };
+    if (!parsed.data.title) return { error: "Give the topic a title." };
+  }
 
   const tooFast = await postingTooFast(viewer.id);
   if (tooFast) return { error: tooFast };
@@ -254,6 +282,60 @@ export async function setRespect(threadId: number, on: boolean) {
   refresh();
 }
 
+export async function setNoteRespect(entryId: number, on: boolean) {
+  const viewer = await member();
+  const target = await db
+    .select({ id: entries.id, memberId: entries.memberId, workId: entries.workId })
+    .from(entries)
+    .where(and(eq(entries.id, id.parse(entryId)), ne(entries.note, "")))
+    .get();
+  if (!target || target.memberId === viewer.id) return;
+
+  if (on) {
+    await db.insert(entryRespects).values({ entryId: target.id, memberId: viewer.id }).onConflictDoNothing();
+    await notify(target.memberId, viewer.id, "review", undefined, target.workId);
+  } else {
+    await db
+      .delete(entryRespects)
+      .where(and(eq(entryRespects.entryId, target.id), eq(entryRespects.memberId, viewer.id)));
+  }
+  refresh();
+}
+
+export async function setSaved(threadId: number, on: boolean) {
+  const viewer = await member();
+  const target = await db
+    .select({ id: threads.id })
+    .from(threads)
+    .where(and(eq(threads.id, id.parse(threadId)), isNull(threads.deletedAt)))
+    .get();
+  if (!target) return;
+  if (on) await db.insert(saves).values({ memberId: viewer.id, threadId: target.id }).onConflictDoNothing();
+  else await db.delete(saves).where(and(eq(saves.memberId, viewer.id), eq(saves.threadId, target.id)));
+  refresh();
+}
+
+/** Says whether a recommendation helped. `null` takes the answer back. */
+export async function setVerdict(threadId: number, useful: boolean | null) {
+  const viewer = await member();
+  const answer = z.boolean().nullable().parse(useful);
+  const target = await db
+    .select({ id: threads.id, authorId: threads.authorId })
+    .from(threads)
+    .where(and(eq(threads.id, id.parse(threadId)), eq(threads.tag, "recommend"), isNull(threads.deletedAt)))
+    .get();
+  if (!target || target.authorId === viewer.id) return;
+  if (answer === null) {
+    await db.delete(verdicts).where(and(eq(verdicts.threadId, target.id), eq(verdicts.memberId, viewer.id)));
+  } else {
+    await db
+      .insert(verdicts)
+      .values({ threadId: target.id, memberId: viewer.id, useful: answer })
+      .onConflictDoUpdate({ target: [verdicts.threadId, verdicts.memberId], set: { useful: answer } });
+  }
+  refresh();
+}
+
 export async function setFollow(memberId: number, on: boolean) {
   const viewer = await member();
   const other = id.parse(memberId);
@@ -305,6 +387,7 @@ const profileSchema = z.object({
   bio: z.string().max(LIMITS.bio, `Keep the introduction under ${LIMITS.bio} characters.`),
   city: z.string().max(LIMITS.city, `Keep the city under ${LIMITS.city} characters.`),
   askMe: z.string().max(LIMITS.askMe, `Keep it under ${LIMITS.askMe} characters.`),
+  hosting: z.boolean(),
 });
 
 export async function updateProfile(_: FormState, form: FormData): Promise<FormState> {
@@ -313,11 +396,28 @@ export async function updateProfile(_: FormState, form: FormData): Promise<FormS
     bio: field(form, "bio"),
     city: field(form, "city"),
     askMe: field(form, "askMe"),
+    hosting: form.get("hosting") === "on",
   });
   if (!parsed.success) return firstError(parsed.error);
   await db.update(members).set(parsed.data).where(eq(members.id, viewer.id));
   refresh();
   return { ok: Date.now() };
+}
+
+/** "arms", the crown, one of his badges, or empty for the best he has. */
+export async function setWears(choice: string) {
+  const viewer = await member();
+  const value = z.string().max(20).parse(choice);
+  if (value !== "" && value !== "arms") {
+    const has = await db
+      .select({ badge: badges.badge })
+      .from(badges)
+      .where(and(eq(badges.memberId, viewer.id), eq(badges.badge, value)))
+      .get();
+    if (!has) return;
+  }
+  await db.update(members).set({ wears: value }).where(eq(members.id, viewer.id));
+  refresh();
 }
 
 export async function markNoticesRead() {
@@ -332,7 +432,7 @@ export async function markNoticesRead() {
 // ── The shelf ───────────────────────────────────────────
 
 const workSchema = z.object({
-  kind: z.enum(["book", "film", "series"], { message: "Choose book, film or series." }),
+  kind: z.enum(KIND_IDS as [WorkKind, ...WorkKind[]], { message: "Choose what kind it is." }),
   title: z.string().min(1, "Enter the title.").max(LIMITS.workTitle, "That title is too long."),
   creator: z.string().max(LIMITS.creator, "That name is too long."),
   year: z
@@ -356,23 +456,72 @@ export async function addWork(_: FormState, form: FormData): Promise<FormState> 
   });
   if (!parsed.success) return firstError(parsed.error);
   const { kind, title, creator, year } = parsed.data;
+  return shelve(viewer.id, { kind, title, creator, year, wikidata: "", imdb: "" });
+}
+
+type NewWork = { kind: WorkKind; title: string; creator: string; year: number | null; wikidata: string; imdb: string };
+
+/** Adds a title unless the shelf has it, and goes to its page either way. */
+async function shelve(memberId: number, work: NewWork): Promise<FormState> {
+  const { kind, title, year } = work;
   const slug = slugOf(title, year);
   const find = () =>
     db.select({ id: works.id }).from(works).where(and(eq(works.kind, kind), eq(works.slug, slug))).get();
 
-  let work = await find();
-  if (!work) {
-    const today = await db
+  let row = await find();
+  if (!row) {
+    const added = await db
       .select({ n: count() })
       .from(works)
-      .where(and(eq(works.addedBy, viewer.id), gt(works.createdAt, Date.now() - 24 * 60 * MINUTE)))
+      .where(and(eq(works.addedBy, memberId), gt(works.createdAt, Date.now() - 24 * 60 * MINUTE)))
       .get();
-    if ((today?.n ?? 0) >= 30) return { error: "You have added thirty titles today. Add the rest tomorrow." };
-    await db.insert(works).values({ kind, title, creator, year, slug, addedBy: viewer.id }).onConflictDoNothing();
-    work = await find();
+    if ((added?.n ?? 0) >= 30) return { error: "You have added thirty titles today. Add the rest tomorrow." };
+    await db.insert(works).values({ ...work, slug, addedBy: memberId }).onConflictDoNothing();
+    row = await find();
+  } else if (work.wikidata) {
+    // Someone typed it in earlier: fill in what he left out.
+    await db
+      .update(works)
+      .set({
+        creator: sql`case when ${works.creator} = '' then ${work.creator} else ${works.creator} end`,
+        wikidata: work.wikidata,
+        imdb: work.imdb,
+      })
+      .where(and(eq(works.id, row.id), eq(works.wikidata, "")));
   }
   refresh();
-  redirect(`/shelf/${work!.id}`);
+  redirect(`/shelf/${row!.id}`);
+}
+
+const kindSchema = z.enum(KIND_IDS as [WorkKind, ...WorkKind[]]);
+
+/** null means the search service could not be reached. */
+export async function searchTitles(kind: WorkKind, text: string): Promise<Found[] | null> {
+  const viewer = await member();
+  if (await tooMuch(viewer.id, "search")) return null;
+  return lookUp(kindSchema.parse(kind), z.string().max(LIMITS.workTitle).parse(text));
+}
+
+export async function addFound(kind: WorkKind, wikidata: string): Promise<FormState> {
+  const viewer = await member();
+  const type = kindSchema.parse(kind);
+  const qid = z.string().regex(/^Q\d{1,12}$/).parse(wikidata);
+  const known = await db
+    .select({ id: works.id })
+    .from(works)
+    .where(and(eq(works.kind, type), eq(works.wikidata, qid)))
+    .get();
+  if (known) redirect(`/shelf/${known.id}`);
+  const found = await fetchWork(type, qid);
+  if (!found) return { error: "That title could not be fetched. Add it by hand below." };
+  return shelve(viewer.id, {
+    kind: type,
+    wikidata: qid,
+    title: found.title.slice(0, LIMITS.workTitle),
+    creator: found.creator.slice(0, LIMITS.creator),
+    year: found.year,
+    imdb: found.imdb,
+  });
 }
 
 const entrySchema = z.object({
@@ -381,6 +530,7 @@ const entrySchema = z.object({
   note: z.string().max(LIMITS.note, `Keep the note under ${LIMITS.note} characters.`),
   favourite: z.boolean(),
   share: z.boolean(),
+  recommend: z.boolean(),
 });
 
 export async function saveEntry(workId: number, _: FormState, form: FormData): Promise<FormState> {
@@ -394,6 +544,7 @@ export async function saveEntry(workId: number, _: FormState, form: FormData): P
     note: field(form, "note"),
     favourite: form.get("favourite") === "on",
     share: form.get("share") === "on",
+    recommend: form.get("recommend") === "on",
   });
   if (!parsed.success) return firstError(parsed.error);
   const { status, note, share } = parsed.data;
@@ -434,7 +585,7 @@ export async function saveEntry(workId: number, _: FormState, form: FormData): P
   if (share) {
     const row = await db
       .insert(threads)
-      .values({ authorId: viewer.id, room: "books-film", body: note, workId: work.id, rating })
+      .values({ authorId: viewer.id, room: "books-film", body: note, workId: work.id, rating, tag: parsed.data.recommend ? "recommend" : "" })
       .returning({ id: threads.id })
       .get();
     await notifyMentions(note, viewer.id, row.id);
@@ -451,14 +602,44 @@ export async function removeEntry(workId: number) {
 
 // ── Running the club ────────────────────────────────────
 
+/**
+ * Picks who welcomes a new member: someone who offered, with the fewest guests so far, best rated first.
+ * A host whose guests were unhappy (under 3 stars after three tours) is passed over. With no one left, the admin does it.
+ */
+async function assignHost(guestId: number, adminId: number) {
+  const rated = sql<number>`(select count(stars) from tours where host_id = ${members.id})`;
+  const average = sql<number>`coalesce((select avg(stars) from tours where host_id = ${members.id}), 0)`;
+  const host = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(
+      and(
+        eq(members.status, "approved"),
+        eq(members.hosting, true),
+        ne(members.id, guestId),
+        sql`(${rated} < 3 or ${average} >= 3)`,
+      ),
+    )
+    .orderBy(sql`(select count(*) from tours where host_id = ${members.id})`, sql`${average} desc`, members.id)
+    .limit(1)
+    .get();
+  const hostId = host?.id ?? adminId;
+  const added = await db.insert(tours).values({ guestId, hostId }).onConflictDoNothing().returning({ id: tours.guestId });
+  if (added.length === 0) return;
+  await notify(hostId, guestId, "guest");
+  await notify(guestId, hostId, "host");
+}
+
 export async function decideApplication(memberId: number, approve: boolean) {
-  await admin();
+  const viewer = await admin();
   const target = id.parse(memberId);
-  await db
+  const changed = await db
     .update(members)
     .set({ status: approve ? "approved" : "denied" })
-    .where(and(eq(members.id, target), eq(members.status, "pending")));
+    .where(and(eq(members.id, target), eq(members.status, "pending")))
+    .returning({ id: members.id });
   await db.update(applications).set({ decidedAt: Date.now() }).where(eq(applications.memberId, target));
+  if (approve && changed.length > 0) await assignHost(target, viewer.id);
   refresh();
 }
 
@@ -499,9 +680,191 @@ export async function removeWork(workId: number) {
   const target = id.parse(workId);
   await db.batch([
     db.update(threads).set({ workId: null, rating: null }).where(eq(threads.workId, target)),
+    db.delete(notices).where(eq(notices.workId, target)),
     db.delete(entries).where(eq(entries.workId, target)),
     db.delete(works).where(eq(works.id, target)),
   ]);
   refresh();
   redirect("/shelf");
+}
+
+/** The guest rates his welcome once. Nobody sees a single rating, only a host's average. */
+export async function rateHost(stars: number) {
+  const viewer = await member();
+  const value = z.number().int().min(1).max(5).parse(stars);
+  await db
+    .update(tours)
+    .set({ stars: value })
+    .where(and(eq(tours.guestId, viewer.id), isNull(tours.stars)));
+  refresh();
+}
+
+// ── The dictionary ──────────────────────────────────────
+
+const wordSchema = z.object({
+  term: z.string().min(1, "Enter the word.").max(LIMITS.term, `Keep the word under ${LIMITS.term} characters.`),
+  meaning: z
+    .string()
+    .min(10, "Explain it in a sentence.")
+    .max(LIMITS.meaning, `Keep the meaning under ${LIMITS.meaning} characters.`),
+});
+
+export async function addWord(_: FormState, form: FormData): Promise<FormState> {
+  const viewer = await member();
+  const parsed = wordSchema.safeParse({
+    term: field(form, "term").replace(/\s+/g, " "),
+    meaning: field(form, "meaning"),
+  });
+  if (!parsed.success) return firstError(parsed.error);
+  const today = await db
+    .select({ n: count() })
+    .from(words)
+    .where(and(eq(words.addedBy, viewer.id), gt(words.createdAt, Date.now() - 24 * 60 * MINUTE)))
+    .get();
+  if (!viewer.isAdmin && (today?.n ?? 0) >= 5) return { error: "Five words a day is plenty. Come back tomorrow." };
+
+  const added = await db
+    .insert(words)
+    .values({ ...parsed.data, slug: slugOf(parsed.data.term, null), addedBy: viewer.id, approved: viewer.isAdmin })
+    .onConflictDoNothing()
+    .returning({ id: words.id });
+  if (added.length === 0) return { error: "That word is already in the dictionary, or waiting to get in." };
+  refresh();
+  return { ok: added[0].id };
+}
+
+export async function decideWord(wordId: number, approve: boolean) {
+  await admin();
+  const target = eq(words.id, id.parse(wordId));
+  if (approve) await db.update(words).set({ approved: true }).where(target);
+  else await db.delete(words).where(target);
+  refresh();
+}
+
+export async function setWinter(on: boolean) {
+  await admin();
+  const value = z.boolean().parse(on);
+  await db.insert(switches).values({ id: "winter", on: value }).onConflictDoUpdate({ target: switches.id, set: { on: value } });
+  refresh();
+}
+
+// ── Badges ──────────────────────────────────────────────
+
+const badgeSchema = z.object({
+  badge: z.enum([...BADGES, ...TEAM].map((b) => b.id) as [string, ...string[]], { message: "Choose a badge." }),
+  rank: z.coerce.number().int().min(1).max(RANKS.length),
+  reason: z.string().max(LIMITS.badgeReason, `Keep the reason under ${LIMITS.badgeReason} characters.`),
+});
+
+/** Gives a badge, or changes its rank when he already has it. */
+export async function giveBadge(memberId: number, _: FormState, form: FormData): Promise<FormState> {
+  const viewer = await admin();
+  const parsed = badgeSchema.safeParse({
+    badge: field(form, "badge"),
+    rank: field(form, "rank"),
+    reason: field(form, "reason"),
+  });
+  if (!parsed.success) return firstError(parsed.error);
+  const target = await db
+    .select({ id: members.id })
+    .from(members)
+    .where(and(eq(members.id, id.parse(memberId)), eq(members.status, "approved")))
+    .get();
+  if (!target) return { error: "He is not a member any more." };
+  const team = findTeamBadge(parsed.data.badge);
+  if (team && !viewer.isOwner) return { error: "Only the owner gives the badges of the team." };
+  // A team badge has one fixed colour, whatever the form says.
+  const values = { ...parsed.data, rank: team?.rank ?? parsed.data.rank, givenBy: viewer.id, createdAt: Date.now() };
+  await db
+    .insert(badges)
+    .values({ ...values, memberId: target.id })
+    .onConflictDoUpdate({ target: [badges.memberId, badges.badge], set: values });
+  await notify(target.id, viewer.id, "badge");
+  refresh();
+  return { ok: Date.now() };
+}
+
+export async function takeBadge(memberId: number, badge: string) {
+  const viewer = await admin();
+  if (findTeamBadge(z.string().parse(badge)) && !viewer.isOwner) throw new Error("Only the owner takes these back.");
+  await db.delete(badges).where(and(eq(badges.memberId, id.parse(memberId)), eq(badges.badge, z.string().parse(badge))));
+  refresh();
+}
+
+// ── Day counters ────────────────────────────────────────
+
+const journeySchema = z.object({
+  title: z.string().min(1, "Say what you are doing.").max(LIMITS.journey, `Keep it under ${LIMITS.journey} characters.`),
+  startedOn: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Choose the first day.")
+    .refine((d) => !Number.isNaN(Date.parse(d)) && d >= "1950-01-01", "Choose a real date."),
+  goalDays: z
+    .string()
+    .regex(/^\d{1,4}$/, "Enter the days as a number, like 100.")
+    .transform(Number)
+    .refine((n) => n >= 1 && n <= LIMITS.journeyDays, `Choose between 1 and ${LIMITS.journeyDays} days.`)
+    .or(z.literal("").transform(() => null)),
+});
+
+export async function startJourney(_: FormState, form: FormData): Promise<FormState> {
+  const viewer = await member();
+  const parsed = journeySchema.safeParse({
+    title: field(form, "title").replace(/\s+/g, " "),
+    startedOn: field(form, "startedOn"),
+    goalDays: field(form, "goalDays"),
+  });
+  if (!parsed.success) return firstError(parsed.error);
+  if (parsed.data.startedOn > today()) return { error: "The first day cannot be in the future." };
+  const running = await db.select({ n: count() }).from(journeys).where(eq(journeys.memberId, viewer.id)).get();
+  if ((running?.n ?? 0) >= LIMITS.journeys) return { error: `${LIMITS.journeys} at a time is enough. Remove one first.` };
+  await db.insert(journeys).values({ ...parsed.data, memberId: viewer.id });
+  refresh();
+  return { ok: Date.now() };
+}
+
+export async function removeJourney(journeyId: number) {
+  const viewer = await member();
+  await db.delete(journeys).where(and(eq(journeys.id, id.parse(journeyId)), eq(journeys.memberId, viewer.id)));
+  refresh();
+}
+
+// ── Events ──────────────────────────────────────────────
+
+const eventSchema = z.object({
+  title: z.string().min(1, "Give it a title.").max(LIMITS.eventTitle, "That title is too long."),
+  details: z.string().max(LIMITS.eventDetails, `Keep the details under ${LIMITS.eventDetails} characters.`),
+  startsAt: z.coerce.number({ message: "Choose a time." }).int().refine((t) => t > Date.now(), "Choose a time in the future."),
+});
+
+export async function createEvent(_: FormState, form: FormData): Promise<FormState> {
+  const viewer = await admin();
+  const parsed = eventSchema.safeParse({
+    title: field(form, "title"),
+    details: field(form, "details"),
+    startsAt: field(form, "startsAt") || Number.NaN,
+  });
+  if (!parsed.success) return firstError(parsed.error);
+  await db.insert(events).values({ ...parsed.data, createdBy: viewer.id });
+  refresh();
+  return { ok: Date.now() };
+}
+
+export async function removeEvent(eventId: number) {
+  await admin();
+  await db.delete(events).where(eq(events.id, id.parse(eventId)));
+  refresh();
+}
+
+export async function joinEvent(eventId: number, on: boolean) {
+  const viewer = await member();
+  const target = await db
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.id, id.parse(eventId)), gt(events.startsAt, Date.now())))
+    .get();
+  if (!target) return;
+  if (on) await db.insert(eventGuests).values({ eventId: target.id, memberId: viewer.id }).onConflictDoNothing();
+  else await db.delete(eventGuests).where(and(eq(eventGuests.eventId, target.id), eq(eventGuests.memberId, viewer.id)));
+  refresh();
 }

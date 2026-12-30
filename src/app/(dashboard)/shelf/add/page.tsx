@@ -12,7 +12,7 @@ export default async function AddWorkPage({
   return (
     <div className="mx-auto max-w-[680px]">
       <h1 className="heading-lg">Add a title</h1>
-      <p className="mb-6 mt-1 text-foreground/70">If someone has added it already, you will land on that page.</p>
+      <p className="mb-6 mt-1 text-foreground/70">Search by name and pick the right one. If the club has it already, you will land on its page.</p>
       <AddWorkForm kind={asKind(String(kind)) ?? "book"} title={typeof title === "string" ? title.slice(0, 150) : ""} />
     </div>
   );

@@ -13,6 +13,16 @@ export const proxy = clerkMiddleware(async (auth, request) => {
   if (!isPublicRoute(request)) {
     await auth.protect();
   }
+}, {
+  // Tells the browser what this site may load, and that no other site may put it in a frame.
+  // Clerk adds its own address.
+  contentSecurityPolicy: {
+    directives: {
+      "base-uri": ["self"],
+      "object-src": ["none"],
+      "frame-ancestors": ["none"],
+    },
+  },
 });
 
 export default proxy;

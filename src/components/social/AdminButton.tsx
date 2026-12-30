@@ -1,13 +1,16 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { decideApplication, resolveReport, setMemberAccess } from "@/actions/club";
+import { decideApplication, decideWord, removeEvent, resolveReport, setMemberAccess, setWinter } from "@/actions/club";
 import { cn } from "@/lib/utils";
 
 const RUN = {
   application: decideApplication,
   report: resolveReport,
   access: setMemberAccess,
+  word: decideWord,
+  event: (id: number) => removeEvent(id),
+  winter: (_: number, on: boolean) => setWinter(on),
 };
 
 type Props = {

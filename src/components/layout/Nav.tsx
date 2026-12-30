@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { Bell, LibraryBig, MessagesSquare, DoorOpen, ShieldCheck, User } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -10,12 +10,18 @@ type Props = { username: string; isAdmin: boolean; unread: number; waiting: numb
 export function useNavItems({ username, isAdmin, unread, waiting }: Props) {
   return [
     { label: "Feed", href: "/social/feed", icon: MessagesSquare, badge: 0 },
-    { label: "Rooms", href: "/social/rooms", icon: DoorOpen, badge: 0 },
+    { label: "Club", href: "/social/rooms", icon: DoorOpen, badge: 0 },
     { label: "Shelf", href: "/shelf", icon: LibraryBig, badge: 0 },
     { label: "Notices", href: "/notices", icon: Bell, badge: unread },
     { label: "Profile", href: `/profile/${username}`, icon: User, badge: 0 },
     ...(isAdmin ? [{ label: "Admin", href: "/admin", icon: ShieldCheck, badge: waiting }] : []),
   ];
+}
+
+/** The pressed item dims until its page arrives, so a slow connection does not look like a dead button. */
+function Label({ children }: { children: string }) {
+  const { pending } = useLinkStatus();
+  return <span className={cn("transition-opacity delay-100", pending && "animate-pulse opacity-50")}>{children}</span>;
 }
 
 export function Nav({ variant, ...props }: Props & { variant: "top" | "bottom" }) {
@@ -49,7 +55,7 @@ export function Nav({ variant, ...props }: Props & { variant: "top" | "bottom" }
             )}
           >
             <Icon className={variant === "top" ? "h-3.5 w-3.5" : "h-5 w-5"} aria-hidden />
-            {label}
+            <Label>{label}</Label>
             {badge > 0 && (
               <span
                 className={cn(

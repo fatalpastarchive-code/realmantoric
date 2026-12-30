@@ -2,19 +2,19 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { User, Settings, ScrollText, LogOut, Palette, ChevronDown, Check } from "lucide-react";
+import { User, Settings, ScrollText, LogOut, Bookmark, Palette, ChevronDown, Check } from "lucide-react";
 import { useClerk } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
-import { Monogram } from "@/components/social/Monogram";
+import { Crest } from "@/components/social/Crest";
 
 const THEMES = [
-  { id: "default", name: "Onyx", primary: "#34D399" },
+  { id: "default", name: "Cognac", primary: "#E07A3F" },
   { id: "cyan", name: "Cyan", primary: "#00D4FF" },
   { id: "amber", name: "Amber", primary: "#F59E0B" },
   { id: "void", name: "Void", primary: "#E8E8E8" },
 ];
 
-export function ProfileDropdown({ username }: { username: string }) {
+export function ProfileDropdown({ username, wears }: { username: string; wears: string | null }) {
   const { signOut } = useClerk();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTheme, setActiveTheme] = useState("default");
@@ -59,7 +59,7 @@ export function ProfileDropdown({ username }: { username: string }) {
         aria-expanded={isOpen}
         className="flex items-center gap-1.5 p-1 rounded-xl hover:bg-secondary/30 border border-transparent hover:border-border/30 transition-all cursor-pointer group "
       >
-        <Monogram name={username} className="h-8 w-8 text-sm" />
+        <Crest name={username} wears={wears} className="h-9 w-9" />
         <ChevronDown className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors hidden sm:block" />
       </button>
 
@@ -69,7 +69,7 @@ export function ProfileDropdown({ username }: { username: string }) {
           
           {/* User Info Header */}
           <div className="p-4 bg-secondary/25 border-b border-border/30 flex items-center gap-3">
-            <Monogram name={username} />
+            <Crest name={username} wears={wears} />
             <div className="flex-1 min-w-0">
               <p className="truncate text-sm font-bold text-foreground">{username}</p>
             </div>
@@ -118,6 +118,14 @@ export function ProfileDropdown({ username }: { username: string }) {
             >
               <User className="w-4 h-4 text-muted-foreground" />
               <span>My Profile</span>
+            </Link>
+            <Link
+              href="/saved"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-foreground/70 hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
+            >
+              <Bookmark className="w-4 h-4 text-muted-foreground" />
+              <span>Saved</span>
             </Link>
             <Link 
               href="/settings"

@@ -42,11 +42,16 @@ export default async function ShelfPage({
       <header className="flex items-start justify-between gap-4">
         <div>
           <h1 className="heading-lg">The Shelf</h1>
-          <p className="mt-1 text-foreground/70">Books, films and series the club has been through.</p>
+          <p className="mt-1 text-foreground/70">What the club has read, watched, played and heard.</p>
         </div>
-        <Link href={addHref} className="shrink-0 rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/85">
-          Add a title
-        </Link>
+        <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          <Link href={`/top?kind=${kind ?? "film"}`} className="rounded-lg border border-border bg-secondary px-4 py-2.5 text-sm font-bold hover:border-white/20">
+            Tier list
+          </Link>
+          <Link href={addHref} className="rounded-lg bg-primary px-4 py-2.5 text-sm font-bold text-primary-foreground hover:bg-primary/85">
+            Add a title
+          </Link>
+        </div>
       </header>
 
       <form action="/shelf" role="search" className="flex gap-2">
@@ -56,7 +61,7 @@ export default async function ShelfPage({
           name="find"
           defaultValue={search}
           key={search}
-          placeholder="Title, author or director"
+          placeholder="Title or maker"
           aria-label="Search the shelf"
           className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-secondary/40 px-4 text-base placeholder:text-foreground/60"
         />
@@ -65,7 +70,7 @@ export default async function ShelfPage({
         </button>
       </form>
 
-      <nav aria-label="Kind" className="flex gap-2">
+      <nav aria-label="Kind" className="flex flex-wrap gap-2">
         {[undefined, ...KIND_IDS].map((k) => (
           <Link
             key={k ?? "all"}

@@ -13,3 +13,19 @@ export function timeAgo(ms: number) {
 export function fullDate(ms: number) {
   return day.format(ms);
 }
+
+export function hoursSince(ms: number) {
+  return (Date.now() - ms) / 3_600_000;
+}
+
+const isoDay = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Europe/Istanbul" });
+
+/** Today's date as YYYY-MM-DD, by the club's clock. */
+export function today() {
+  return isoDay.format(Date.now());
+}
+
+/** The first day is day 1. */
+export function dayNumber(startedOn: string) {
+  return Math.round((Date.parse(today()) - Date.parse(startedOn)) / 86_400_000) + 1;
+}

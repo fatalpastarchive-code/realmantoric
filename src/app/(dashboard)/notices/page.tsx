@@ -9,6 +9,10 @@ const TEXT = {
   mention: "mentioned you",
   respect: "respects your post",
   follow: "started following you",
+  review: "respects your review",
+  host: "is your host. He will show you around",
+  badge: "gave you a badge",
+  guest: "is new here, and you are his host. Say hello",
 };
 
 export default async function NoticesPage() {
@@ -26,7 +30,7 @@ export default async function NoticesPage() {
           {items.map((n) => (
             <li key={n.id}>
               <Link
-                href={n.threadId ? `/social/post/${n.threadId}` : `/profile/${n.actor}`}
+                href={n.threadId ? `/social/post/${n.threadId}` : n.workId ? `/shelf/${n.workId}` : n.kind === "badge" ? "/profile" : `/profile/${n.actor}`}
                 className="block px-5 py-4 hover:bg-white/[0.03]"
               >
                 <span className="text-foreground/80">

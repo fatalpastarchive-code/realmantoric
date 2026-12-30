@@ -12,6 +12,14 @@ export const LIMITS = {
   motivationMin: 100,
   motivation: 2000,
   reason: 300,
+  term: 60,
+  meaning: 500,
+  journey: 60,
+  journeys: 3,
+  journeyDays: 3650,
+  badgeReason: 200,
+  eventTitle: 120,
+  eventDetails: 2000,
 } as const;
 
 export const REPORT_REASONS = [

@@ -20,14 +20,16 @@ export function EntryForm({ workId, kind, entry }: { workId: number; kind: WorkK
   const [note, setNote] = useState(entry?.note ?? "");
   const [favourite, setFavourite] = useState(entry?.favourite ?? false);
   const [share, setShare] = useState(false);
+  const [recommend, setRecommend] = useState(false);
   const [handled, setHandled] = useState(state);
   const [message, setMessage] = useState("");
 
   if (state !== handled) {
     setHandled(state);
     if (state.ok) {
-      setMessage(share ? "Saved and shared in Books & Film" : "Saved");
+      setMessage(share ? "Saved and posted in Culture" : "Saved");
       setShare(false);
+      setRecommend(false);
     }
   }
   const touch = () => setMessage("");
@@ -128,7 +130,7 @@ export function EntryForm({ workId, kind, entry }: { workId: number; kind: WorkK
             touch();
           }}
           placeholder={status === "want" ? "Who told you about it?" : "What stayed with you?"}
-          label="Your note"
+          label="Your review"
           className="min-h-14"
         />
       </div>
@@ -160,8 +162,20 @@ export function EntryForm({ workId, kind, entry }: { workId: number; kind: WorkK
             }}
             className="h-4 w-4 accent-[var(--signal)]"
           />
-          Also post it in Books &amp; Film
+          Also post it in Culture
         </label>
+        {share && status === "done" && (
+          <label className="ml-7 flex cursor-pointer items-center gap-3 text-foreground/80">
+            <input
+              type="checkbox"
+              name="recommend"
+              checked={recommend}
+              onChange={(e) => setRecommend(e.target.checked)}
+              className="h-4 w-4 accent-[var(--signal)]"
+            />
+            I recommend it. Others can say if it was worth their time.
+          </label>
+        )}
       </div>
 
       {state.error && !pending && (

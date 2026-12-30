@@ -1,0 +1,35 @@
+import {
+  Armchair,
+  BookA,
+  Briefcase,
+  CalendarDays,
+  Clapperboard,
+  Dumbbell,
+  HeartHandshake,
+  KeyRound,
+  Landmark,
+  Lightbulb,
+  Medal,
+  Newspaper,
+  ThumbsUp,
+  Trophy,
+  type LucideIcon,
+} from "lucide-react";
+
+/** Symbols for the side bar, by room id or by address. */
+export const ICONS: Record<string, LucideIcon> = {
+  lounge: Armchair,
+  "real-talk": HeartHandshake,
+  training: Dumbbell,
+  history: Landmark,
+  "books-film": Clapperboard,
+  work: Briefcase,
+  "/weekly": Lightbulb,
+  "/top": Trophy,
+  "/social/feed?tag=recommend&sort=useful": ThumbsUp,
+  "/events": CalendarDays,
+  "/magazine": Newspaper,
+  "/badges": Medal,
+  "/words": BookA,
+  "/founders": KeyRound,
+};

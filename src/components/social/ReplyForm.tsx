@@ -5,7 +5,7 @@ import { createReply, type FormState } from "@/actions/club";
 import { LIMITS } from "@/lib/limits";
 import { GrowingTextarea } from "./GrowingTextarea";
 
-export function ReplyForm({ threadId, author }: { threadId: number; author: string }) {
+export function ReplyForm({ threadId, author, hint }: { threadId: number; author: string; hint?: string }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createReply.bind(null, threadId), {});
   const [body, setBody] = useState("");
   const [handled, setHandled] = useState(state);
@@ -18,6 +18,7 @@ export function ReplyForm({ threadId, author }: { threadId: number; author: stri
 
   return (
     <form action={action} className="elite-card !p-4">
+      {hint && <p className="mb-3 border-b border-border pb-3 text-sm font-medium text-signal">{hint}</p>}
       <GrowingTextarea
         name="body"
         value={body}

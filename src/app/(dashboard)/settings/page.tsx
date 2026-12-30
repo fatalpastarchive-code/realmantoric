@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { ProfileForm } from "@/components/social/ProfileForm";
 import { ToggleButton } from "@/components/social/ToggleButton";
-import { listMuted } from "@/lib/queries";
+import { WearPicker } from "@/components/social/WearPicker";
+import { listBadges, listMuted } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
 
 export default async function SettingsPage() {
   const viewer = await requireMember();
-  const muted = await listMuted(viewer.id);
+  const [muted, has] = await Promise.all([listMuted(viewer.id), listBadges(viewer.id)]);
 
   return (
     <div className="mx-auto max-w-[680px] space-y-6">
       <h1 className="heading-lg">Settings</h1>
       <section className="elite-card">
-        <ProfileForm bio={viewer.bio} city={viewer.city} askMe={viewer.askMe} />
+        <WearPicker name={viewer.username} wears={viewer.wears} isOwner={viewer.isOwner} has={has} />
+      </section>
+      <section className="elite-card">
+        <ProfileForm bio={viewer.bio} city={viewer.city} askMe={viewer.askMe} hosting={viewer.hosting} />
       </section>
       <section className="elite-card">
         <h2 className="text-sm font-bold">Muted members</h2>

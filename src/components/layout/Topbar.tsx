@@ -1,19 +1,17 @@
-import Link from "next/link";
 import { Search } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { Nav } from "@/components/layout/Nav";
+import { Lights } from "@/components/winter/Winter";
 import { ProfileDropdown } from "@/components/layout/ProfileDropdown";
 
-type Props = { username: string; isAdmin: boolean; unread: number; waiting: number };
+type Props = { username: string; isAdmin: boolean; unread: number; waiting: number; winter: boolean; wears: string | null };
 
-export function Topbar(props: Props) {
+export function Topbar({ winter, wears, ...props }: Props) {
   return (
     <>
       <header className="glass sticky top-0 z-50 w-full border-b border-border">
         <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 sm:px-6 md:h-16">
-          <Link href="/social/feed" className="shrink-0">
-            <Logo />
-          </Link>
+          <Logo />
           <Nav variant="top" {...props} />
           <div className="flex items-center gap-2">
             <form
@@ -30,9 +28,10 @@ export function Topbar(props: Props) {
                 className="h-9 w-28 bg-transparent text-base outline-none placeholder:text-foreground/60 md:text-sm lg:w-36"
               />
             </form>
-            <ProfileDropdown username={props.username} />
+            <ProfileDropdown username={props.username} wears={wears} />
           </div>
         </div>
+        {winter && <Lights />}
       </header>
       <Nav variant="bottom" {...props} />
     </>

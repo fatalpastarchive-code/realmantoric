@@ -77,7 +77,7 @@
     --neon-cyan: #00D4FF;
     --neon-amber: #F59E0B;
     --neon-crimson: #FF2D55;
-    --signal: #34D399;
+    --signal: #E07A3F;
   }
 
   /* ── TACTICAL CYAN ── */
@@ -207,6 +207,17 @@
     letter-spacing: -0.012em;
   }
 
+  /* The site's own wording cannot be selected. What members write can, see .member-text. */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input, textarea, [contenteditable="true"] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   ::selection {
     background: var(--primary);
     color: var(--primary-foreground);
@@ -302,6 +313,14 @@
 .animate-fade-in { animation: fade-in 0.25s ease both; }
 .animate-pulse-neon { animation: pulse-neon 2s ease-in-out infinite; }
 
+/* Winter lights, see components/winter */
+@keyframes winter-light {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.35; }
+}
+
+.winter-light { animation: winter-light 3.5s ease-in-out infinite; }
+
 /* Backdrop blur utility */
 .glass {
   background: rgba(12, 12, 12, 0.7);
@@ -317,6 +336,54 @@
   padding: 1.5rem;
   transition: border-color 0.2s ease;
 }
+
+/* Posts, replies and reviews can be selected and copied */
+.member-text, .member-text * {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* The doors on the club page. A room someone wrote in lately stands open with the light on. */
+.door {
+  position: relative;
+  width: 40px;
+  height: 58px;
+  flex-shrink: 0;
+  perspective: 220px;
+  border: 2px solid color-mix(in srgb, var(--foreground) 22%, transparent);
+  border-bottom-width: 0;
+  border-radius: 5px 5px 0 0;
+  background: #000;
+}
+
+.door-lit {
+  border-color: color-mix(in srgb, var(--signal) 70%, transparent);
+  background: linear-gradient(to top, var(--signal), color-mix(in srgb, var(--signal) 45%, #fff3dc));
+  box-shadow: 0 0 26px -4px color-mix(in srgb, var(--signal) 55%, transparent);
+}
+
+.door-leaf {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(to right, #262626, #1a1a1a);
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.door-leaf::after {
+  content: "";
+  position: absolute;
+  right: 5px;
+  top: 52%;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--foreground) 60%, transparent);
+}
+
+.door-lit .door-leaf { transform: rotateY(-48deg); }
+a:hover .door-leaf, a:focus-visible .door-leaf { transform: rotateY(-72deg); }
 
 /* What members write */
 .prose-text {

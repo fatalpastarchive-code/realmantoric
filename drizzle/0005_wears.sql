@@ -1,0 +1,1 @@
+ALTER TABLE `members` ADD `wears` text DEFAULT '' NOT NULL;

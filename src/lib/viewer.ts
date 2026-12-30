@@ -6,15 +6,17 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { members, type Member } from "@/db/schema";
 
-export type Viewer = Member & { isAdmin: boolean };
+export type Viewer = Member & { isAdmin: boolean; isOwner: boolean };
 export type ApprovedViewer = Viewer & { username: string };
 
-function isAdminEmail(email: string) {
+/** The first address in ADMIN_EMAILS is the owner. Everyone in the list is an admin. */
+function rightsOf(email: string) {
   const admins = (process.env.ADMIN_EMAILS ?? "")
     .split(",")
     .map((e) => e.trim().toLowerCase())
     .filter(Boolean);
-  return email !== "" && admins.includes(email.toLowerCase());
+  const at = email === "" ? -1 : admins.indexOf(email.toLowerCase());
+  return { isAdmin: at >= 0, isOwner: at === 0 };
 }
 
 /** The signed-in person, whatever their membership status. */
@@ -32,7 +34,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
     await db.insert(members).values({ clerkId: userId, email }).onConflictDoNothing();
     member = await find();
   }
-  return member ? { ...member, isAdmin: isAdminEmail(member.email) } : null;
+  return member ? { ...member, ...rightsOf(member.email) } : null;
 });
 
 export function isApproved(viewer: Viewer | null): viewer is ApprovedViewer {

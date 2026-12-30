@@ -1,11 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Score, ShelfList } from "@/components/shelf/ShelfList";
-import { Monogram } from "@/components/social/Monogram";
+import { TierList } from "@/components/shelf/TierList";
+import { Prose } from "@/components/social/Prose";
+import { Crest } from "@/components/social/Crest";
 import { ThreadList } from "@/components/social/Thread";
+import { Medal } from "@/components/badges/Badge";
+import { GiveBadge } from "@/components/badges/GiveBadge";
+import { Journeys } from "@/components/social/Journeys";
+import { CROWN, findBadge, findRank } from "@/lib/badges";
 import { ToggleButton } from "@/components/social/ToggleButton";
-import { getProfile, listShelf, listThreads, type ShelfItem } from "@/lib/queries";
-import { asKind, KIND_IDS, KINDS } from "@/lib/shelf";
+import { getProfile, listBadges, listJourneys, listShelf, listThreads, type ShelfItem } from "@/lib/queries";
+import { KIND_IDS, KINDS } from "@/lib/shelf";
 import { fullDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { requireMember } from "@/lib/viewer";
@@ -18,6 +24,14 @@ const asRow = (s: ShelfItem) => ({
     <span className="shrink-0 text-sm text-foreground/60">{KINDS[s.kind].status[s.status]}</span>
   ),
 });
+
+const TABS = [
+  { id: "posts", name: "Posts" },
+  { id: "reviews", name: "Reviews" },
+  { id: "favourites", name: "Favourites" },
+  { id: "tiers", name: "Tier list" },
+  { id: "shelf", name: "Shelf" },
+] as const;
 
 function TitleLinks({ items }: { items: { workId: number; title: string }[] }) {
   return items.map((i, n) => (
@@ -44,22 +58,22 @@ export default async function ProfilePage({
 
   const query = await searchParams;
   const mine = profile.id === viewer.id;
-  const kind = asKind(String(query.tab));
+  const tab = TABS.find((t) => t.id === query.tab)?.id ?? "posts";
   const before = Number.parseInt(String(query.before ?? ""), 10) || undefined;
 
-  const [shelf, myShelf, posts] = await Promise.all([
+  const [shelf, myShelf, posts, given, journeys] = await Promise.all([
     listShelf(profile.id),
     mine ? [] : listShelf(viewer.id),
-    kind ? null : listThreads({ viewerId: viewer.id, authorId: profile.id, before }),
+    tab !== "posts" ? null : listThreads({ viewerId: viewer.id, authorId: profile.id, before }),
+    listBadges(profile.id),
+    listJourneys(profile.id),
   ]);
 
-  const favourites = KIND_IDS.map((k) => ({ kind: k, items: shelf.filter((s) => s.favourite && s.kind === k) })).filter(
-    (g) => g.items.length > 0,
-  );
-  const now = [
-    { label: "Reading", items: shelf.filter((s) => s.status === "current" && s.kind === "book").slice(0, 3) },
-    { label: "Watching", items: shelf.filter((s) => s.status === "current" && s.kind !== "book").slice(0, 3) },
-  ].filter((g) => g.items.length > 0);
+  const badges = profile.owner ? [{ badge: CROWN.id, rank: CROWN.rank, reason: "" }, ...given] : given;
+  const now = [...new Set(KIND_IDS.map((k) => KINDS[k].now))]
+    .map((label) => ({ label, items: shelf.filter((s) => s.status === "current" && KINDS[s.kind].now === label).slice(0, 3) }))
+    .filter((g) => g.items.length > 0);
+  const reviews = shelf.filter((s) => s.note && s.status !== "want");
 
   // What both have rated, closest opinions first: a ready-made thing to talk about.
   const mineByWork = new Map(myShelf.filter((s) => s.rating).map((s) => [s.workId, s.rating!]));
@@ -70,26 +84,32 @@ export default async function ProfilePage({
 
   const facts = [
     ...now.map((g) => ({ label: g.label, value: <TitleLinks items={g.items} /> })),
-    ...favourites.map((g) => ({
-      label: `Favourite ${KINDS[g.kind].many.toLowerCase()}`,
-      value: <TitleLinks items={g.items} />,
-    })),
     ...(profile.askMe ? [{ label: mine ? "Ask you about" : "Ask him about", value: profile.askMe }] : []),
+    ...(profile.hosted >= 3 && profile.hostAverage
+      ? [{ label: "Host", value: `Welcomed ${profile.hosted} men, ${profile.hostAverage.toFixed(1)} out of 5` }]
+      : []),
   ];
   const base = `/profile/${profile.username}`;
-  const list = shelf.filter((s) => s.kind === kind);
   const order = { current: 0, done: 1, want: 2 };
 
   return (
     <div className="mx-auto max-w-[680px] space-y-6">
       <header className="elite-card">
         <div className="flex flex-wrap items-center gap-4">
-          <Monogram name={profile.username} className="h-16 w-16 rounded-xl text-3xl" />
+          <Crest name={profile.username} wears={profile.wears} className="h-20 w-20" />
           <div className="min-w-[180px] flex-1">
             <h1 className="heading-lg [overflow-wrap:anywhere]">{profile.username}</h1>
             <p className="mt-1 text-sm text-foreground/60">
               {profile.city && `${profile.city}, `}
               {profile.city ? "joined" : "Joined"} {fullDate(profile.createdAt)}
+            </p>
+            <p className="mt-1 text-sm font-semibold">
+              <span className="text-signal">{profile.points === 1 ? "1 point" : `${profile.points} points`}</span>
+              {profile.founder && (
+                <Link href="/founders" className="ml-3 text-foreground/80 hover:underline">
+                  Founder
+                </Link>
+              )}
             </p>
           </div>
           {mine ? (
@@ -107,6 +127,32 @@ export default async function ProfilePage({
           )}
         </div>
         {profile.bio && <p className="prose-text mt-5 text-lg text-foreground/90">{profile.bio}</p>}
+        {!profile.muted && badges.length > 0 && (
+          <ul aria-label="Badges" className="mt-5 flex flex-wrap gap-x-5 gap-y-4 border-t border-border pt-5">
+            {badges.map((b) => (
+              <li key={b.badge} className="w-[88px] text-center" title={b.reason || findBadge(b.badge)?.about}>
+                <Link href="/badges" className="block rounded-lg">
+                  <Medal badge={b.badge} rank={b.rank} className="mx-auto h-14 w-14" />
+                  <span className="mt-2 block text-xs font-bold leading-tight">{findBadge(b.badge)?.name}</span>
+                  <span className="block text-xs" style={{ color: findRank(b.rank)?.colour }}>
+                    {findRank(b.rank)?.name}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!profile.muted && badges.some((b) => b.reason) && (
+          <ul className="mt-4 space-y-1 text-sm leading-relaxed text-foreground/70">
+            {badges
+              .filter((b) => b.reason)
+              .map((b) => (
+                <li key={b.badge} className="[overflow-wrap:anywhere]">
+                  <strong className="font-bold text-foreground/90">{findBadge(b.badge)?.name}:</strong> {b.reason}
+                </li>
+              ))}
+          </ul>
+        )}
         {!profile.muted && facts.length > 0 && (
           <dl className="mt-5 space-y-3 border-t border-border pt-5 sm:space-y-2">
             {facts.map((f) => (
@@ -123,6 +169,9 @@ export default async function ProfilePage({
         <p className="elite-card text-foreground/70">You muted {profile.username}. Unmute him to see his posts and shelf.</p>
       ) : (
         <>
+          {viewer.isAdmin && <GiveBadge memberId={profile.id} name={mine ? "you" : profile.username} has={given} isOwner={viewer.isOwner} />}
+          <Journeys items={journeys} mine={mine} />
+
           {shared.length > 0 && (
             <section>
               <h2 className="text-lg font-black tracking-tight">You both know</h2>
@@ -142,19 +191,19 @@ export default async function ProfilePage({
             </section>
           )}
 
-          <nav aria-label={`${profile.username}'s things`} className="flex gap-2 overflow-x-auto no-scrollbar">
-            {[undefined, ...KIND_IDS].map((k) => (
+          <nav aria-label={`${profile.username}'s things`} className="flex flex-wrap gap-2">
+            {TABS.map((t) => (
               <Link
-                key={k ?? "posts"}
-                href={k ? `${base}?tab=${k}` : base}
+                key={t.id}
+                href={t.id === "posts" ? base : `${base}?tab=${t.id}`}
                 scroll={false}
-                aria-current={kind === k ? "page" : undefined}
+                aria-current={tab === t.id ? "page" : undefined}
                 className={cn(
                   "rounded-lg px-4 py-2.5 text-sm font-bold",
-                  kind === k ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground/70 hover:text-foreground",
+                  tab === t.id ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground/70 hover:text-foreground",
                 )}
               >
-                {k ? KINDS[k].many : "Posts"}
+                {t.name}
               </Link>
             ))}
           </nav>
@@ -167,20 +216,84 @@ export default async function ProfilePage({
               moreHref={base}
               empty={mine ? "You have not written anything yet." : `${profile.username} has not written anything yet.`}
             />
-          ) : list.length === 0 ? (
-            <p className="elite-card text-foreground/70">
-              Nothing here yet.{" "}
-              {mine && (
-                <Link href={`/shelf?kind=${kind}`} className="font-semibold text-signal hover:underline">
-                  Fill your shelf
-                </Link>
+          ) : tab === "reviews" ? (
+            reviews.length === 0 ? (
+              <Empty mine={mine} />
+            ) : (
+              <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+                {reviews.map((r) => (
+                  <li key={r.id} className="px-5 py-5">
+                    <p className="text-lg leading-snug">
+                      <Link href={`/shelf/${r.workId}`} className="font-black tracking-tight hover:underline [overflow-wrap:anywhere]">
+                        {r.title}
+                      </Link>{" "}
+                      <span className="text-base text-foreground/60">
+                        {KINDS[r.kind].one}
+                        {r.year ? `, ${r.year}` : ""}
+                      </span>
+                      {r.rating && <span className="ml-2 whitespace-nowrap font-black text-signal">{r.rating}/10</span>}
+                    </p>
+                    <Prose text={r.note} className="member-text mt-2 text-foreground/90" />
+                    <p className="mt-2 text-sm text-foreground/60">{fullDate(r.updatedAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : tab === "tiers" ? (
+            <Groups
+              items={shelf.filter((s) => s.rating)}
+              mine={mine}
+              render={(items) => (
+                <TierList
+                  items={items
+                    .map((s) => ({ workId: s.workId, title: s.title, score: s.rating! }))
+                    .sort((a, b) => b.score - a.score || a.title.localeCompare(b.title))}
+                />
               )}
-            </p>
+            />
           ) : (
-            <ShelfList rows={list.toSorted((a, b) => order[a.status] - order[b.status]).map(asRow)} />
+            <Groups
+              items={tab === "favourites" ? shelf.filter((s) => s.favourite) : shelf}
+              mine={mine}
+              render={(items) => <ShelfList rows={items.toSorted((a, b) => order[a.status] - order[b.status]).map(asRow)} />}
+            />
           )}
         </>
       )}
     </div>
   );
+}
+
+function Empty({ mine }: { mine: boolean }) {
+  return (
+    <p className="elite-card text-foreground/70">
+      Nothing here yet.{" "}
+      {mine && (
+        <Link href="/shelf" className="font-semibold text-signal hover:underline">
+          Fill your shelf
+        </Link>
+      )}
+    </p>
+  );
+}
+
+/** One heading per kind, only for the kinds he has. */
+function Groups({
+  items,
+  mine,
+  render,
+}: {
+  items: ShelfItem[];
+  mine: boolean;
+  render: (items: ShelfItem[]) => React.ReactNode;
+}) {
+  if (items.length === 0) return <Empty mine={mine} />;
+  return KIND_IDS.map((k) => ({ k, own: items.filter((i) => i.kind === k) }))
+    .filter((g) => g.own.length > 0)
+    .map((g) => (
+      <section key={g.k}>
+        <h2 className="mb-2 text-lg font-black tracking-tight">{KINDS[g.k].many}</h2>
+        {render(g.own)}
+      </section>
+    ));
 }

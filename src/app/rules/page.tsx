@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Logo } from "@/components/layout/Logo";
 
 export const metadata: Metadata = { title: "House rules | Mantoric" };
@@ -17,9 +16,7 @@ const RULES = [
 export default function RulesPage() {
   return (
     <main className="mx-auto max-w-xl px-5 py-10 sm:py-16">
-      <Link href="/">
-        <Logo />
-      </Link>
+      <Logo />
       <h1 className="heading-xl mt-12">House rules</h1>
       <dl className="mt-8 divide-y divide-border">
         {RULES.map((r) => (

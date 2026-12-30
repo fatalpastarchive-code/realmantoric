@@ -1,17 +1,19 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState } from "react";
 import { updateProfile, type FormState } from "@/actions/club";
 import { LIMITS } from "@/lib/limits";
 
 type Values = { bio: string; city: string; askMe: string };
+type Props = Values & { hosting: boolean };
 
 const input = "mt-2 block w-full rounded-lg border border-border bg-input px-3 text-base";
 
-export function ProfileForm(saved: Values) {
+export function ProfileForm(saved: Props) {
   const [state, action, pending] = useActionState<FormState, FormData>(updateProfile, {});
   const [form, setForm] = useState<Values>({ bio: saved.bio, city: saved.city, askMe: saved.askMe });
-  const same = (Object.keys(form) as (keyof Values)[]).every((k) => form[k].trim() === saved[k]);
+  const [hosting, setHosting] = useState(saved.hosting);
+  const same = hosting === saved.hosting && (Object.keys(form) as (keyof Values)[]).every((k) => form[k].trim() === saved[k]);
   const bind = (name: keyof Values) => ({
     id: name,
     name,
@@ -22,7 +24,15 @@ export function ProfileForm(saved: Values) {
   });
 
   return (
-    <form action={action} className="space-y-5">
+    <form
+      onSubmit={(e) => {
+        // Submitting by hand keeps React from resetting the checkbox afterwards.
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        startTransition(() => action(data));
+      }}
+      className="space-y-5"
+    >
       <div>
         <label htmlFor="bio" className="text-sm font-bold">
           About you
@@ -42,6 +52,21 @@ export function ProfileForm(saved: Values) {
         </label>
         <input {...bind("city")} className={`${input} h-11`} />
       </div>
+      <label className="flex cursor-pointer items-start gap-3">
+        <input
+          type="checkbox"
+          name="hosting"
+          checked={hosting}
+          onChange={(e) => setHosting(e.target.checked)}
+          className="mt-1 h-4 w-4 shrink-0 accent-[var(--signal)]"
+        />
+        <span>
+          <span className="block text-sm font-bold">I will host new members</span>
+          <span className="text-sm text-foreground/60">
+            You get a notice when a new man is given to you. Greet him, show him around, introduce him to someone.
+          </span>
+        </span>
+      </label>
       <div className="flex items-center gap-4">
         <button
           type="submit"

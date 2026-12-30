@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EntryForm } from "@/components/shelf/EntryForm";
 import { RemoveWork } from "@/components/shelf/RemoveWork";
-import { Monogram } from "@/components/social/Monogram";
+import { Crest } from "@/components/social/Crest";
 import { PostMenu } from "@/components/social/PostMenu";
+import { QuietButton } from "@/components/social/RespectButton";
 import { Prose } from "@/components/social/Prose";
-import { getEntry, getWork, listThreads, listWorkEntries } from "@/lib/queries";
+import { getEntry, getWork, listThreads, listWorkEntries, myReviewRespects } from "@/lib/queries";
 import { byline, KINDS, MIN_RATINGS } from "@/lib/shelf";
 import { timeAgo } from "@/lib/time";
 import { requireMember } from "@/lib/viewer";
@@ -17,10 +18,11 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
   const work = await getWork(Number(id), viewer.id);
   if (!work) notFound();
 
-  const [entry, others, posts] = await Promise.all([
+  const [entry, others, posts, myRespects] = await Promise.all([
     getEntry(work.id, viewer.id),
     listWorkEntries(work.id, viewer.id),
     listThreads({ viewerId: viewer.id, workId: work.id }),
+    myReviewRespects(work.id, viewer.id),
   ]);
   const kind = KINDS[work.kind];
 
@@ -34,6 +36,20 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
         <div className="min-w-0">
           <h1 className="heading-xl text-balance [overflow-wrap:anywhere]">{work.title}</h1>
           <p className="mt-2 text-lg text-foreground/70">{byline(work) || kind.one}</p>
+          {(work.kind === "film" || work.kind === "series") && (
+            <a
+              href={
+                work.imdb
+                  ? `https://www.imdb.com/title/${work.imdb}/`
+                  : `https://www.imdb.com/find/?s=tt&q=${encodeURIComponent([work.title, work.year].filter(Boolean).join(" "))}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-block text-sm font-semibold text-foreground/60 underline underline-offset-4 hover:text-foreground"
+            >
+              {work.imdb ? "See it on IMDb" : "Find it on IMDb"}
+            </a>
+          )}
         </div>
         {work.ratingAverage && work.ratingCount >= MIN_RATINGS ? (
           <p className="shrink-0 text-right">
@@ -47,16 +63,21 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
       )}
 
       <EntryForm key={work.id} workId={work.id} kind={work.kind} entry={entry ?? null} />
+      {myRespects > 0 && (
+        <p className="!mt-3 text-sm text-foreground/60">
+          {myRespects} {myRespects === 1 ? "man respects" : "men respect"} your review. Only you see this.
+        </p>
+      )}
 
       <section>
-        <h2 className="text-lg font-black tracking-tight">On other shelves</h2>
+        <h2 className="text-lg font-black tracking-tight">What the others made of it</h2>
         {others.length === 0 ? (
           <p className="mt-2 text-foreground/70">Nobody else yet.</p>
         ) : (
           <ul className="mt-2 divide-y divide-border">
             {others.map((e) => (
               <li key={e.id} className="flex gap-4 py-4">
-                <Monogram name={e.username} />
+                <Crest name={e.username} wears={e.wears} className="h-11 w-11" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-sm leading-relaxed text-foreground/60">
@@ -74,7 +95,12 @@ export default async function WorkPage({ params }: { params: Promise<{ id: strin
                       <PostMenu kind="note" id={e.id} author={e.username} authorId={e.memberId} mine={false} canDelete={false} />
                     )}
                   </div>
-                  {e.note && <Prose text={e.note} className="mt-1 text-foreground/90" />}
+                  {e.note && <Prose text={e.note} className="member-text mt-1 text-foreground/90" />}
+                  {e.note && (
+                    <div className="mt-3">
+                      <QuietButton kind="review" id={e.id} active={e.respected} />
+                    </div>
+                  )}
                 </div>
               </li>
             ))}
