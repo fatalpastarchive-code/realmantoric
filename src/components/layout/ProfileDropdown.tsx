@@ -1,35 +1,24 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { User, Settings, LogOut, Palette, ChevronDown, Check } from "lucide-react";
-import { useClerk, useUser } from "@clerk/nextjs";
+import { User, Settings, ScrollText, LogOut, Palette, ChevronDown, Check } from "lucide-react";
+import { useClerk } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
+import { Monogram } from "@/components/social/Monogram";
 
 const THEMES = [
-  { id: "default", name: "Onyx", primary: "#FFFFFF", desc: "Pure B&W" },
-  { id: "emerald", name: "Emerald", primary: "#10B981", desc: "Green Accent" },
-  { id: "steel", name: "Steel", primary: "#60A5FA", desc: "Blue Accent" },
-  { id: "void", name: "Void", primary: "#F4F4F5", desc: "Zero Color" },
+  { id: "default", name: "Onyx", primary: "#34D399" },
+  { id: "cyan", name: "Cyan", primary: "#00D4FF" },
+  { id: "amber", name: "Amber", primary: "#F59E0B" },
+  { id: "void", name: "Void", primary: "#E8E8E8" },
 ];
 
-export function ProfileDropdown() {
-  const { user, isLoaded } = useUser();
+export function ProfileDropdown({ username }: { username: string }) {
   const { signOut } = useClerk();
   const [isOpen, setIsOpen] = useState(false);
   const [activeTheme, setActiveTheme] = useState("default");
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const savedTheme = localStorage.getItem("mantoric-theme") || "default";
-    setActiveTheme(savedTheme);
-    
-    const handleThemeChange = () => {
-      setActiveTheme(localStorage.getItem("mantoric-theme") || "default");
-    };
-    window.addEventListener("theme-changed", handleThemeChange);
-    return () => window.removeEventListener("theme-changed", handleThemeChange);
-  }, []);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -46,7 +35,9 @@ export function ProfileDropdown() {
 
   const changeTheme = (themeId: string) => {
     setActiveTheme(themeId);
-    localStorage.setItem("mantoric-theme", themeId);
+    try {
+      localStorage.setItem("mantoric-theme", themeId);
+    } catch {}
     document.documentElement.setAttribute("data-theme", themeId);
   };
 
@@ -55,35 +46,20 @@ export function ProfileDropdown() {
     window.location.href = "/";
   };
 
-  if (!isLoaded) {
-    return (
-      <div className="w-8 h-8 rounded-full bg-secondary/30 animate-pulse border border-border/30" />
-    );
-  }
-
-  const avatarUrl = user?.imageUrl || null;
-  const fullName = user?.fullName || "Honorable Friend";
-  const email = user?.primaryEmailAddress?.emailAddress || "";
-
   return (
     <div className="relative" ref={dropdownRef}>
       
       {/* Trigger Button */}
       <button
-        onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-1.5 p-1 rounded-xl hover:bg-secondary/30 border border-transparent hover:border-border/30 transition-all cursor-pointer group focus:outline-none"
+        onClick={() => {
+          setActiveTheme(document.documentElement.getAttribute("data-theme") || "default");
+          setIsOpen(!isOpen);
+        }}
+        aria-label="Your menu"
+        aria-expanded={isOpen}
+        className="flex items-center gap-1.5 p-1 rounded-xl hover:bg-secondary/30 border border-transparent hover:border-border/30 transition-all cursor-pointer group "
       >
-        {avatarUrl ? (
-          <img 
-            src={avatarUrl} 
-            alt={fullName} 
-            className="w-8 h-8 rounded-full border border-primary/20 object-cover shadow-sm group-hover:border-primary/50 transition-colors"
-          />
-        ) : (
-          <div className="w-8 h-8 rounded-full bg-secondary/50 border border-border/30 flex items-center justify-center text-muted-foreground group-hover:text-primary transition-all">
-            <User className="w-4 h-4" />
-          </div>
-        )}
+        <Monogram name={username} className="h-8 w-8 text-sm" />
         <ChevronDown className="w-3.5 h-3.5 text-muted-foreground group-hover:text-foreground transition-colors hidden sm:block" />
       </button>
 
@@ -92,29 +68,18 @@ export function ProfileDropdown() {
         <div className="absolute right-0 mt-2.5 w-72 rounded-2xl bg-popover border border-border/50 shadow-2xl backdrop-blur-2xl animate-in fade-in slide-in-from-top-2 duration-200 z-[100] overflow-hidden">
           
           {/* User Info Header */}
-          <div className="p-4.5 bg-secondary/25 border-b border-border/30 flex items-center gap-3">
-            {avatarUrl ? (
-              <img 
-                src={avatarUrl} 
-                alt={fullName} 
-                className="w-10 h-10 rounded-full border border-primary/20 object-cover"
-              />
-            ) : (
-              <div className="w-10 h-10 rounded-full bg-secondary/50 border border-border/30 flex items-center justify-center text-muted-foreground">
-                <User className="w-5 h-5" />
-              </div>
-            )}
+          <div className="p-4 bg-secondary/25 border-b border-border/30 flex items-center gap-3">
+            <Monogram name={username} />
             <div className="flex-1 min-w-0">
-              <h4 className="text-xs font-bold text-foreground truncate leading-snug">{fullName}</h4>
-              <p className="text-[10px] text-muted-foreground truncate leading-none mt-0.5">{email}</p>
+              <p className="truncate text-sm font-bold text-foreground">{username}</p>
             </div>
           </div>
 
           {/* Theme Switcher Sub-section */}
-          <div className="px-4.5 py-3.5 border-b border-border/30 bg-secondary/5">
+          <div className="px-4 py-3.5 border-b border-border/30 bg-secondary/5">
             <div className="flex items-center gap-2 mb-2.5">
               <Palette className="w-3.5 h-3.5 text-primary" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Theme Selection</span>
+              <span className="text-xs font-bold text-foreground/70">Theme</span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {THEMES.map((theme) => {
@@ -135,7 +100,7 @@ export function ProfileDropdown() {
                         className="w-2.5 h-2.5 rounded-full border border-white/10 shrink-0 transition-transform group-hover/btn:scale-110" 
                         style={{ backgroundColor: theme.primary }}
                       />
-                      <span className="text-[10px] font-bold truncate leading-none">{theme.name}</span>
+                      <span className="text-xs font-bold truncate">{theme.name}</span>
                       {isActive && <Check className="w-3 h-3 text-primary ml-auto" />}
                     </div>
                   </button>
@@ -147,9 +112,9 @@ export function ProfileDropdown() {
           {/* Navigation Options */}
           <div className="p-1.5 space-y-0.5 border-b border-border/30">
             <Link 
-              href="/profile"
+              href={`/profile/${username}`}
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-foreground/70 hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
             >
               <User className="w-4 h-4 text-muted-foreground" />
               <span>My Profile</span>
@@ -157,10 +122,18 @@ export function ProfileDropdown() {
             <Link 
               href="/settings"
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-foreground/70 hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
             >
               <Settings className="w-4 h-4 text-muted-foreground" />
               <span>Settings</span>
+            </Link>
+            <Link
+              href="/rules"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-foreground/70 hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
+            >
+              <ScrollText className="w-4 h-4 text-muted-foreground" />
+              <span>House rules</span>
             </Link>
           </div>
 

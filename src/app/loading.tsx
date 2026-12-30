@@ -32,7 +32,7 @@ export default function Loading() {
         {/* Cinematic Header Text */}
         <div className="flex flex-col items-center space-y-2">
           <h3 className="text-xs font-bold tracking-[0.45em] text-foreground uppercase select-none pl-1">
-            FORGING<span className="text-primary">{dots}</span>
+            ENTERING<span className="text-primary">{dots}</span>
           </h3>
           <span className="text-[9px] font-bold tracking-[0.3em] text-muted-foreground/50 uppercase">
             MANTORIC DIGITAL CLUB

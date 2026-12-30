@@ -1,126 +1,186 @@
-"use client";
-
-import React, { useState } from "react";
-import { 
-  Shield, 
-  Calendar, 
-  MapPin, 
-  Users,
-  Award,
-  Zap,
-  LayoutGrid,
-  LineChart,
-  Activity,
-  UserPlus
-} from "lucide-react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Score, ShelfList } from "@/components/shelf/ShelfList";
+import { Monogram } from "@/components/social/Monogram";
+import { ThreadList } from "@/components/social/Thread";
+import { ToggleButton } from "@/components/social/ToggleButton";
+import { getProfile, listShelf, listThreads, type ShelfItem } from "@/lib/queries";
+import { asKind, KIND_IDS, KINDS } from "@/lib/shelf";
+import { fullDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { ProfileOverview } from "@/components/profile/Overview";
-import { ProfileProgress } from "@/components/profile/Progress";
-import { DashboardSidebar } from "@/components/layout/DashboardSidebar";
-import { useParams } from "next/navigation";
+import { requireMember } from "@/lib/viewer";
 
-type Tab = "Overview" | "Progress";
+const asRow = (s: ShelfItem) => ({
+  ...s,
+  right: s.rating ? (
+    <Score value={String(s.rating)} mine />
+  ) : (
+    <span className="shrink-0 text-sm text-foreground/60">{KINDS[s.kind].status[s.status]}</span>
+  ),
+});
 
-export default function PublicProfilePage() {
-  const { username } = useParams();
-  const [activeTab, setActiveTab] = useState<Tab>("Overview");
+function TitleLinks({ items }: { items: { workId: number; title: string }[] }) {
+  return items.map((i, n) => (
+    <span key={i.workId}>
+      {n > 0 && ", "}
+      <Link href={`/shelf/${i.workId}`} className="font-semibold text-foreground hover:underline">
+        {i.title}
+      </Link>
+    </span>
+  ));
+}
 
-  const tabs = [
-    { id: "Overview", icon: LayoutGrid },
-    { id: "Progress", icon: LineChart },
+export default async function ProfilePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ username: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const viewer = await requireMember();
+  const { username } = await params;
+  const profile = await getProfile(username, viewer.id);
+  if (!profile) notFound();
+
+  const query = await searchParams;
+  const mine = profile.id === viewer.id;
+  const kind = asKind(String(query.tab));
+  const before = Number.parseInt(String(query.before ?? ""), 10) || undefined;
+
+  const [shelf, myShelf, posts] = await Promise.all([
+    listShelf(profile.id),
+    mine ? [] : listShelf(viewer.id),
+    kind ? null : listThreads({ viewerId: viewer.id, authorId: profile.id, before }),
+  ]);
+
+  const favourites = KIND_IDS.map((k) => ({ kind: k, items: shelf.filter((s) => s.favourite && s.kind === k) })).filter(
+    (g) => g.items.length > 0,
+  );
+  const now = [
+    { label: "Reading", items: shelf.filter((s) => s.status === "current" && s.kind === "book").slice(0, 3) },
+    { label: "Watching", items: shelf.filter((s) => s.status === "current" && s.kind !== "book").slice(0, 3) },
+  ].filter((g) => g.items.length > 0);
+
+  // What both have rated, closest opinions first: a ready-made thing to talk about.
+  const mineByWork = new Map(myShelf.filter((s) => s.rating).map((s) => [s.workId, s.rating!]));
+  const shared = shelf
+    .filter((s) => s.rating && mineByWork.has(s.workId))
+    .map((s) => ({ ...s, his: s.rating!, yours: mineByWork.get(s.workId)! }))
+    .sort((a, b) => Math.abs(a.his - a.yours) - Math.abs(b.his - b.yours));
+
+  const facts = [
+    ...now.map((g) => ({ label: g.label, value: <TitleLinks items={g.items} /> })),
+    ...favourites.map((g) => ({
+      label: `Favourite ${KINDS[g.kind].many.toLowerCase()}`,
+      value: <TitleLinks items={g.items} />,
+    })),
+    ...(profile.askMe ? [{ label: mine ? "Ask you about" : "Ask him about", value: profile.askMe }] : []),
   ];
+  const base = `/profile/${profile.username}`;
+  const list = shelf.filter((s) => s.kind === kind);
+  const order = { current: 0, done: 1, want: 2 };
 
   return (
-    <div className="min-h-screen bg-background text-foreground selection:bg-primary/20 relative">
-      <div className="mx-auto max-w-[1550px] w-full px-4 sm:px-6 lg:px-8 py-8">
-        
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          
-          {/* Left Sidebar - Sticky */}
-          <aside className="hidden lg:block lg:col-span-3 xl:col-span-2 sticky top-[5.5rem] self-start">
-            <DashboardSidebar />
-          </aside>
-
-          {/* Main Content Area */}
-          <main className="lg:col-span-9 xl:col-span-10 space-y-8">
-            
-            {/* Profile Header */}
-            <Card className="bg-[#121212] border-white/5 rounded-[40px] overflow-hidden shadow-2xl relative">
-              <div className="h-48 bg-gradient-to-br from-blue-500/10 via-background to-background relative overflow-hidden">
-                <div className="absolute inset-0 opacity-[0.03] pointer-events-none" 
-                  style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '24px 24px' }} 
-                />
-              </div>
-
-              <div className="px-8 pb-8 -mt-16 relative z-10">
-                <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-                  <div className="flex flex-col md:flex-row items-center md:items-end gap-6">
-                    <div className="w-32 h-32 rounded-[32px] bg-[#161616] border-4 border-[#121212] flex items-center justify-center text-blue-500 shadow-2xl relative">
-                      <Shield className="w-16 h-16" />
-                    </div>
-
-                    <div className="text-center md:text-left space-y-2">
-                      <div className="flex flex-wrap items-center justify-center md:justify-start gap-3">
-                        <h1 className="text-3xl font-black text-white tracking-tight">{username}</h1>
-                        <div className="px-3 py-1 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-500 text-[10px] font-black uppercase tracking-widest flex items-center gap-2">
-                          <Users className="w-3 h-3" />
-                          Iron Legion
-                        </div>
-                      </div>
-                      <p className="text-sm font-medium text-slate-400 max-w-lg">
-                        Member of the Iron Legion. Forging a path through discipline.
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 text-[10px] font-bold text-slate-500 uppercase tracking-[0.15em]">
-                        <div className="flex items-center gap-2">
-                          <Calendar className="w-3.5 h-3.5" />
-                          Joined 2026
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Activity className="w-3.5 h-3.5" />
-                          30+ Forge Days
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  <Button className="bg-primary hover:bg-primary/90 text-black rounded-2xl h-12 px-8 gap-2 transition-all font-black uppercase tracking-widest text-xs">
-                    <UserPlus className="w-4 h-4" />
-                    Follow Warrior
-                  </Button>
-                </div>
-              </div>
-            </Card>
-
-            {/* Navigation Tabs */}
-            <div className="flex bg-black/40 p-1.5 rounded-[24px] border border-white/5 w-fit">
-              {tabs.map(tab => (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as Tab)}
-                  className={cn(
-                    "flex items-center gap-2.5 px-6 py-3 rounded-2xl text-[10px] font-black uppercase tracking-widest transition-all",
-                    activeTab === tab.id 
-                      ? "bg-white/10 text-white shadow-xl" 
-                      : "text-slate-500 hover:text-slate-300"
-                  )}
-                >
-                  <tab.icon className={cn("w-4 h-4", activeTab === tab.id ? "text-primary" : "text-slate-600")} />
-                  {tab.id}
-                </button>
-              ))}
+    <div className="mx-auto max-w-[680px] space-y-6">
+      <header className="elite-card">
+        <div className="flex flex-wrap items-center gap-4">
+          <Monogram name={profile.username} className="h-16 w-16 rounded-xl text-3xl" />
+          <div className="min-w-[180px] flex-1">
+            <h1 className="heading-lg [overflow-wrap:anywhere]">{profile.username}</h1>
+            <p className="mt-1 text-sm text-foreground/60">
+              {profile.city && `${profile.city}, `}
+              {profile.city ? "joined" : "Joined"} {fullDate(profile.createdAt)}
+            </p>
+          </div>
+          {mine ? (
+            <Link
+              href="/settings"
+              className="inline-flex h-10 items-center rounded-lg border border-border bg-secondary px-4 text-sm font-bold hover:border-white/20"
+            >
+              Edit profile
+            </Link>
+          ) : (
+            <div className="flex gap-2">
+              {!profile.muted && <ToggleButton kind="follow" memberId={profile.id} active={profile.following} />}
+              <ToggleButton kind="mute" memberId={profile.id} active={profile.muted} />
             </div>
-
-            {/* Tab Content */}
-            <div className="min-h-[400px]">
-              {activeTab === "Overview" && <ProfileOverview isPublic={true} />}
-              {activeTab === "Progress" && <ProfileProgress />}
-            </div>
-
-          </main>
+          )}
         </div>
-      </div>
+        {profile.bio && <p className="prose-text mt-5 text-lg text-foreground/90">{profile.bio}</p>}
+        {!profile.muted && facts.length > 0 && (
+          <dl className="mt-5 space-y-3 border-t border-border pt-5 sm:space-y-2">
+            {facts.map((f) => (
+              <div key={f.label} className="sm:grid sm:grid-cols-[140px_1fr] sm:gap-4">
+                <dt className="text-sm leading-6 text-foreground/60">{f.label}</dt>
+                <dd className="leading-6 text-foreground/80 [overflow-wrap:anywhere]">{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </header>
+
+      {profile.muted ? (
+        <p className="elite-card text-foreground/70">You muted {profile.username}. Unmute him to see his posts and shelf.</p>
+      ) : (
+        <>
+          {shared.length > 0 && (
+            <section>
+              <h2 className="text-lg font-black tracking-tight">You both know</h2>
+              <ul className="mt-2 divide-y divide-border">
+                {shared.slice(0, 5).map((s) => (
+                  <li key={s.workId} className="flex items-baseline justify-between gap-4 py-2.5">
+                    <Link href={`/shelf/${s.workId}`} className="min-w-0 font-semibold hover:underline [overflow-wrap:anywhere]">
+                      {s.title}
+                    </Link>
+                    <span className="shrink-0 text-sm tabular-nums text-foreground/60">
+                      you <strong className="text-base font-black text-signal">{s.yours}</strong>, him{" "}
+                      <strong className="text-base font-black text-foreground">{s.his}</strong>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <nav aria-label={`${profile.username}'s things`} className="flex gap-2 overflow-x-auto no-scrollbar">
+            {[undefined, ...KIND_IDS].map((k) => (
+              <Link
+                key={k ?? "posts"}
+                href={k ? `${base}?tab=${k}` : base}
+                scroll={false}
+                aria-current={kind === k ? "page" : undefined}
+                className={cn(
+                  "rounded-lg px-4 py-2.5 text-sm font-bold",
+                  kind === k ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground/70 hover:text-foreground",
+                )}
+              >
+                {k ? KINDS[k].many : "Posts"}
+              </Link>
+            ))}
+          </nav>
+
+          {posts ? (
+            <ThreadList
+              threads={posts.items}
+              viewer={viewer}
+              next={posts.next}
+              moreHref={base}
+              empty={mine ? "You have not written anything yet." : `${profile.username} has not written anything yet.`}
+            />
+          ) : list.length === 0 ? (
+            <p className="elite-card text-foreground/70">
+              Nothing here yet.{" "}
+              {mine && (
+                <Link href={`/shelf?kind=${kind}`} className="font-semibold text-signal hover:underline">
+                  Fill your shelf
+                </Link>
+              )}
+            </p>
+          ) : (
+            <ShelfList rows={list.toSorted((a, b) => order[a.status] - order[b.status]).map(asRow)} />
+          )}
+        </>
+      )}
     </div>
   );
 }

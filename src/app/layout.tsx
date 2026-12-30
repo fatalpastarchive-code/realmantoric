@@ -6,14 +6,14 @@ import { cn } from "@/lib/utils";
 import { ClerkProvider } from "@clerk/nextjs";
 
 const inter = Inter({
-  subsets: ["latin"],
+  subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600", "700", "900"],
   variable: "--font-inter",
 });
 
 export const metadata: Metadata = {
-  title: "Mantoric | Premium Workspace",
-  description: "A minimalist sanctuary for high-performance discipline.",
+  title: "Mantoric | Digital Gentlemen's Club",
+  description: "A quiet, text-only place for men to talk. No videos, no AI posts, no algorithm.",
 };
 
 

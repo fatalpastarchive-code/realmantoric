@@ -1,154 +1,187 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
-// ─────────────────────────────────────────────
-// USERS
-// ─────────────────────────────────────────────
-export const users = sqliteTable("users", {
+/** All timestamps are Unix milliseconds. */
+const createdAt = () =>
+  integer("created_at")
+    .notNull()
+    .$defaultFn(() => Date.now());
+
+export type MemberStatus = "new" | "pending" | "approved" | "denied" | "banned";
+
+export const members = sqliteTable("members", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   clerkId: text("clerk_id").notNull().unique(),
-  email: text("email").notNull(),
-  username: text("username"),
-  // ENUM: 'strategy_philosophy' | 'aerospace_engineering' | 'analytical_logic'
-  selectedDiscipline: text("selected_discipline"),
-  prestigeTitle: text("prestige_title").default("Initiate"),
-  forgeScore: integer("forge_score").default(0),
-  currentStreak: integer("current_streak").default(0),
-  lastActiveAt: integer("last_active_at"), // Unix timestamp ms
-  createdAt: integer("created_at").notNull(),
+  /** Only set when Clerk has verified the address. */
+  email: text("email").notNull().default(""),
+  username: text("username").unique(),
+  bio: text("bio").notNull().default(""),
+  city: text("city").notNull().default(""),
+  askMe: text("ask_me").notNull().default(""),
+  status: text("status").$type<MemberStatus>().notNull().default("new"),
+  createdAt: createdAt(),
 });
 
-// ─────────────────────────────────────────────
-// TARGETS (Goal / Priority Matrix)
-// ─────────────────────────────────────────────
-export const targets = sqliteTable("targets", {
+export const applications = sqliteTable("applications", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").notNull().references(() => users.id),
-  title: text("title").notNull(),
-  // ENUM: 'high' | 'medium' | 'low'
-  priority: text("priority").notNull().default("medium"),
-  // ENUM: 'active' | 'achieved'
-  status: text("status").notNull().default("active"),
-  deadline: integer("deadline"), // Unix timestamp ms
-  metadata: text("metadata"), // JSON string for AI ingestion
-  createdAt: integer("created_at").notNull(),
-  updatedAt: integer("updated_at").notNull(),
+  memberId: integer("member_id")
+    .notNull()
+    .unique()
+    .references(() => members.id, { onDelete: "cascade" }),
+  age: integer("age").notNull(),
+  motivation: text("motivation").notNull(),
+  createdAt: createdAt(),
+  decidedAt: integer("decided_at"),
 });
 
-// ─────────────────────────────────────────────
-// HABITS
-// ─────────────────────────────────────────────
-export const habits = sqliteTable("habits", {
+export type WorkKind = "book" | "film" | "series";
+
+/** One book, film or series. Shared by the whole club; members add what is missing. */
+export const works = sqliteTable(
+  "works",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    kind: text("kind").$type<WorkKind>().notNull(),
+    title: text("title").notNull(),
+    creator: text("creator").notNull().default(""),
+    year: integer("year"),
+    /** Normalised title and year, so the same thing is not added twice. */
+    slug: text("slug").notNull(),
+    addedBy: integer("added_by").references(() => members.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("works_kind_slug_idx").on(t.kind, t.slug)],
+);
+
+export type EntryStatus = "want" | "current" | "done";
+
+/** A work on one member's shelf, with his rating and note. */
+export const entries = sqliteTable(
+  "entries",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    workId: integer("work_id")
+      .notNull()
+      .references(() => works.id, { onDelete: "cascade" }),
+    status: text("status").$type<EntryStatus>().notNull(),
+    /** 1 to 10, only for finished works. */
+    rating: integer("rating"),
+    note: text("note").notNull().default(""),
+    favourite: integer("favourite", { mode: "boolean" }).notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("entries_member_work_idx").on(t.memberId, t.workId), index("entries_work_idx").on(t.workId)],
+);
+
+export const threads = sqliteTable(
+  "threads",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    authorId: integer("author_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    room: text("room").notNull(),
+    title: text("title").notNull().default(""),
+    body: text("body").notNull(),
+    /** Set when the post was shared from the shelf. The rating is the one given at that moment. */
+    workId: integer("work_id").references(() => works.id, { onDelete: "set null" }),
+    rating: integer("rating"),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at"),
+  },
+  (t) => [index("threads_room_idx").on(t.room, t.id), index("threads_author_idx").on(t.authorId, t.id)],
+);
+
+export const replies = sqliteTable(
+  "replies",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    threadId: integer("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    authorId: integer("author_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    deletedAt: integer("deleted_at"),
+  },
+  (t) => [index("replies_thread_idx").on(t.threadId, t.id), index("replies_author_idx").on(t.authorId, t.id)],
+);
+
+export const respects = sqliteTable(
+  "respects",
+  {
+    threadId: integer("thread_id")
+      .notNull()
+      .references(() => threads.id, { onDelete: "cascade" }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.threadId, t.memberId] })],
+);
+
+export const follows = sqliteTable(
+  "follows",
+  {
+    followerId: integer("follower_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    followedId: integer("followed_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.followerId, t.followedId] })],
+);
+
+export const mutes = sqliteTable(
+  "mutes",
+  {
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    mutedId: integer("muted_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.mutedId] })],
+);
+
+export const reports = sqliteTable("reports", {
   id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").notNull().references(() => users.id),
-  name: text("name").notNull(),
-  frequency: text("frequency").notNull().default("daily"), // daily | weekly
-  aiMonitored: integer("ai_monitored", { mode: "boolean" }).default(false),
-  createdAt: integer("created_at").notNull(),
+  reporterId: integer("reporter_id")
+    .notNull()
+    .references(() => members.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<"thread" | "reply" | "note">().notNull(),
+  targetId: integer("target_id").notNull(),
+  reason: text("reason").notNull(),
+  createdAt: createdAt(),
+  resolvedAt: integer("resolved_at"),
 });
 
-// ─────────────────────────────────────────────
-// HABIT LOGS
-// ─────────────────────────────────────────────
-export const habitLogs = sqliteTable("habit_logs", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  habitId: integer("habit_id").notNull().references(() => habits.id),
-  // ENUM: 'completed' | 'failed'
-  status: text("status").notNull().default("completed"),
-  loggedAt: integer("logged_at").notNull(), // Unix timestamp ms
-});
+export const notices = sqliteTable(
+  "notices",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    actorId: integer("actor_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"reply" | "mention" | "respect" | "follow">().notNull(),
+    threadId: integer("thread_id").references(() => threads.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+    readAt: integer("read_at"),
+  },
+  (t) => [index("notices_member_idx").on(t.memberId, t.id)],
+);
 
-// ─────────────────────────────────────────────
-// PATHWAYS (Curated Discipline Learning Tree)
-// ─────────────────────────────────────────────
-export const pathways = sqliteTable("pathways", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  // ENUM: 'strategy_philosophy' | 'aerospace_engineering' | 'analytical_logic'
-  discipline: text("discipline").notNull(),
-  stepNumber: integer("step_number").notNull(),
-  title: text("title").notNull(),
-  description: text("description"),
-  // ENUM: 'book' | 'article' | 'film' | 'quiz'
-  taskType: text("task_type").notNull(),
-  contentSource: text("content_source"), // URL or vault reference
-  verificationCriteria: text("verification_criteria"), // Instructions for AI to verify
-  createdAt: integer("created_at").notNull(),
-});
-
-// ─────────────────────────────────────────────
-// USER PATHWAYS (Progress through learning tree)
-// ─────────────────────────────────────────────
-export const userPathways = sqliteTable("user_pathways", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").notNull().references(() => users.id),
-  pathwayId: integer("pathway_id").notNull().references(() => pathways.id),
-  // ENUM: 'locked' | 'active' | 'completed'
-  status: text("status").notNull().default("locked"),
-  proofOfWorkSubmission: text("proof_of_work_submission"), // User's typed synthesis
-  aiEvaluationScore: real("ai_evaluation_score"), // 0.0-1.0 confidence
-  updatedAt: integer("updated_at").notNull(),
-});
-
-// ─────────────────────────────────────────────
-// WIKI ARTICLES (Knowledge Base)
-// ─────────────────────────────────────────────
-export const wikiArticles = sqliteTable("wiki_articles", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").notNull().references(() => users.id),
-  title: text("title").notNull(),
-  content: text("content").notNull(),
-  // ENUM: 'private' | 'public'
-  visibility: text("visibility").notNull().default("private"),
-  // ENUM: 'draft' | 'pending_admin' | 'approved'
-  status: text("status").notNull().default("draft"),
-  upvotes: integer("upvotes").default(0),
-  tags: text("tags"), // JSON array of strings
-  createdAt: integer("created_at").notNull(),
-  updatedAt: integer("updated_at").notNull(),
-});
-
-// ─────────────────────────────────────────────
-// POSTS (Sanctum Feed)
-// ─────────────────────────────────────────────
-export const posts = sqliteTable("posts", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  userId: integer("user_id").notNull().references(() => users.id),
-  // ENUM: 'user_text' | 'system_milestone'
-  type: text("type").notNull().default("user_text"),
-  content: text("content").notNull(),
-  createdAt: integer("created_at").notNull(),
-});
-
-// ─────────────────────────────────────────────
-// VAULT ITEMS (Curated Media Repository)
-// ─────────────────────────────────────────────
-export const vaultItems = sqliteTable("vault_items", {
-  id: integer("id").primaryKey({ autoIncrement: true }),
-  title: text("title").notNull(),
-  author: text("author"),
-  // ENUM: 'book' | 'article' | 'film' | 'podcast'
-  type: text("type").notNull(),
-  discipline: text("discipline"), // Which pathway this belongs to
-  description: text("description"),
-  contentUrl: text("content_url"),
-  coverUrl: text("cover_url"),
-  featured: integer("featured", { mode: "boolean" }).default(false),
-  createdAt: integer("created_at").notNull(),
-});
-
-// ─────────────────────────────────────────────
-// Type Exports
-// ─────────────────────────────────────────────
-export type User = typeof users.$inferSelect;
-export type NewUser = typeof users.$inferInsert;
-export type Target = typeof targets.$inferSelect;
-export type NewTarget = typeof targets.$inferInsert;
-export type Habit = typeof habits.$inferSelect;
-export type NewHabit = typeof habits.$inferInsert;
-export type HabitLog = typeof habitLogs.$inferSelect;
-export type Pathway = typeof pathways.$inferSelect;
-export type UserPathway = typeof userPathways.$inferSelect;
-export type WikiArticle = typeof wikiArticles.$inferSelect;
-export type NewWikiArticle = typeof wikiArticles.$inferInsert;
-export type Post = typeof posts.$inferSelect;
-export type NewPost = typeof posts.$inferInsert;
-export type VaultItem = typeof vaultItems.$inferSelect;
+export type Member = typeof members.$inferSelect;
