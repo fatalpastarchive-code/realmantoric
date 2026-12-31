@@ -41,7 +41,7 @@ export default function DownloadPage() {
             and press <B>Install</B>.
           </li>
           <li>
-            Sign in, open <B>Notices</B> and press <B>Turn on</B>.
+            Sign in, press the bell at the top and then <B>Turn on</B>.
           </li>
         </Steps>
         <h3 className="mt-6 font-bold">If your phone refuses the file</h3>
@@ -62,7 +62,7 @@ export default function DownloadPage() {
             Press the share button and choose <B>Add to Home Screen</B>.
           </li>
           <li>
-            Open Mantoric from your home screen, sign in, open <B>Notices</B> and press <B>Turn on</B>.
+            Open Mantoric from your home screen, sign in, press the bell at the top and then <B>Turn on</B>.
           </li>
         </Steps>
         <p className="mt-3 text-sm text-foreground/60">Notifications need iOS 16.4 or newer.</p>

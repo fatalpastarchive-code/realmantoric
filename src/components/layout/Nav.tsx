@@ -2,17 +2,16 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, LibraryBig, MessagesSquare, DoorOpen, ShieldCheck, User } from "lucide-react";
+import { LibraryBig, MessagesSquare, DoorOpen, ShieldCheck, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type Props = { username: string; isAdmin: boolean; unread: number; waiting: number };
+type Props = { username: string; isAdmin: boolean; waiting: number };
 
-export function useNavItems({ username, isAdmin, unread, waiting }: Props) {
+export function useNavItems({ username, isAdmin, waiting }: Props) {
   return [
     { label: "Feed", href: "/social/feed", icon: MessagesSquare, badge: 0 },
     { label: "Club", href: "/social/rooms", icon: DoorOpen, badge: 0 },
     { label: "Shelf", href: "/shelf", icon: LibraryBig, badge: 0 },
-    { label: "Notices", href: "/notices", icon: Bell, badge: unread },
     { label: "Profile", href: `/profile/${username}`, icon: User, badge: 0 },
     ...(isAdmin ? [{ label: "Admin", href: "/admin", icon: ShieldCheck, badge: waiting }] : []),
   ];
@@ -54,7 +53,7 @@ export function Nav({ variant, ...props }: Props & { variant: "top" | "bottom" }
               !active && "text-foreground/60 hover:text-foreground",
             )}
           >
-            <Icon className={variant === "top" ? "h-3.5 w-3.5" : "h-5 w-5"} aria-hidden />
+            <Icon className={variant === "top" ? "hidden h-3.5 w-3.5 lg:block" : "h-5 w-5"} aria-hidden />
             <Label>{label}</Label>
             {badge > 0 && (
               <span
