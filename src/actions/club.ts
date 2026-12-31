@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { and, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -8,6 +9,7 @@ import { db } from "@/db";
 import {
   applications,
   badges,
+  devices,
   entries,
   entryRespects,
   eventGuests,
@@ -32,6 +34,8 @@ import {
 } from "@/db/schema";
 import { BADGES, findTeamBadge, RANKS, TEAM } from "@/lib/badges";
 import { fetchWork, lookUp, type Found } from "@/lib/lookup";
+import { NOTICE_TEXT, noticeUrl } from "@/lib/notices";
+import { isPushAddress, pushPublicKey, pushTo } from "@/lib/push";
 import { LIMITS, REPORT_REASONS } from "@/lib/limits";
 import { ROOM_IDS } from "@/lib/rooms";
 import { KIND_IDS } from "@/lib/shelf";
@@ -95,6 +99,17 @@ async function notify(to: number, actor: number, kind: NoticeKind, threadId?: nu
       );
   }
   await db.insert(notices).values({ memberId: to, actorId: actor, kind, threadId, workId });
+
+  after(async () => {
+    const from = await db.select({ name: members.username }).from(members).where(eq(members.id, actor)).get();
+    if (!from?.name) return;
+    // Only who and what kind. What was written stays inside the club, not on a lock screen.
+    await pushTo(to, {
+      title: `${from.name} ${NOTICE_TEXT[kind]}`,
+      url: noticeUrl({ kind, threadId, workId, actor: from.name }),
+      tag: `${kind}-${threadId ?? workId ?? actor}`,
+    });
+  });
 }
 
 async function notifyMentions(text: string, actor: number, threadId: number, skip: number[] = []) {
@@ -418,6 +433,46 @@ export async function setWears(choice: string) {
   }
   await db.update(members).set({ wears: value }).where(eq(members.id, viewer.id));
   refresh();
+}
+
+export async function notificationKey() {
+  await member();
+  return pushPublicKey();
+}
+
+const deviceSchema = z.object({
+  endpoint: z.string().max(1000).refine(isPushAddress, "Unknown notification service."),
+  p256dh: z.string().regex(/^[A-Za-z0-9_-]{80,100}={0,2}$/),
+  auth: z.string().regex(/^[A-Za-z0-9_-]{16,32}={0,2}$/),
+});
+
+/** Turns notifications on for the device that asks. */
+export async function addDevice(device: { endpoint: string; p256dh: string; auth: string }): Promise<{ ok: boolean }> {
+  const viewer = await member();
+  const parsed = deviceSchema.safeParse(device);
+  if (!parsed.success) return { ok: false };
+  const { endpoint, p256dh, auth } = parsed.data;
+  // The same phone may have belonged to another account before; it now rings for this one only.
+  await db
+    .insert(devices)
+    .values({ endpoint, p256dh, auth, memberId: viewer.id })
+    .onConflictDoUpdate({ target: devices.endpoint, set: { p256dh, auth, memberId: viewer.id, createdAt: Date.now() } });
+  // Ten devices are plenty. The oldest ones go.
+  const old = await db
+    .select({ endpoint: devices.endpoint })
+    .from(devices)
+    .where(eq(devices.memberId, viewer.id))
+    .orderBy(sql`${devices.createdAt} desc`)
+    .limit(50)
+    .offset(10);
+  if (old.length > 0) await db.delete(devices).where(inArray(devices.endpoint, old.map((d) => d.endpoint)));
+  await pushTo(viewer.id, { title: "Notifications are on", url: "/notices", tag: "hello" });
+  return { ok: true };
+}
+
+export async function removeDevice(endpoint: string) {
+  const viewer = await member();
+  await db.delete(devices).where(and(eq(devices.endpoint, z.string().max(1000).parse(endpoint)), eq(devices.memberId, viewer.id)));
 }
 
 export async function markNoticesRead() {

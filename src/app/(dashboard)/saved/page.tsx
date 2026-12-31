@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { ThreadList } from "@/components/social/Thread";
 import { listThreads } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Saved" };
 
 export default async function SavedPage({
   searchParams,

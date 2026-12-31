@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { and, asc, count, desc, eq, gt, isNull, like, lt, notInArray, or, sql, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { CROWN, TEAM } from "@/lib/badges";
@@ -158,7 +159,7 @@ export async function listThreads(opts: {
 
 export type ThreadItem = Awaited<ReturnType<typeof listThreads>>["items"][number];
 
-export async function getThread(id: number, viewerId: number) {
+export const getThread = cache(async (id: number, viewerId: number) => {
   return db
     .select(threadFields(viewerId))
     .from(threads)
@@ -166,7 +167,7 @@ export async function getThread(id: number, viewerId: number) {
     .leftJoin(works, eq(works.id, threads.workId))
     .where(and(eq(threads.id, id), isNull(threads.deletedAt), eq(members.status, "approved")))
     .get();
-}
+});
 
 export async function listReplies(threadId: number, viewerId: number) {
   return db
@@ -247,7 +248,7 @@ export async function getTour(guestId: number) {
     .get();
 }
 
-export async function getProfile(username: string, viewerId: number) {
+export const getProfile = cache(async (username: string, viewerId: number) => {
   return db
     .select({
       id: members.id,
@@ -272,7 +273,7 @@ export async function getProfile(username: string, viewerId: number) {
     .from(members)
     .where(and(eq(members.username, username.toLowerCase()), eq(members.status, "approved")))
     .get();
-}
+});
 
 export async function newestMembers() {
   return db
@@ -427,14 +428,14 @@ export async function listWorks(opts: { viewerId: number; kind?: WorkKind; searc
 
 export type WorkItem = Awaited<ReturnType<typeof listWorks>>["items"][number];
 
-export async function getWork(id: number, viewerId: number) {
+export const getWork = cache(async (id: number, viewerId: number) => {
   return db
     .select(workFields)
     .from(works)
     .leftJoin(entries, and(eq(entries.workId, works.id), eq(entries.memberId, viewerId)))
     .where(eq(works.id, id))
     .get();
-}
+});
 
 export async function getEntry(workId: number, memberId: number) {
   return db

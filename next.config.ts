@@ -7,8 +7,11 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: { bodySizeLimit: "64kb" },
   },
+  // web-push talks to phone makers with Node's own tools, so it stays out of the bundle.
+  serverExternalPackages: ["web-push"],
   async headers() {
     return [
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       {
         source: "/:path*",
         headers: [

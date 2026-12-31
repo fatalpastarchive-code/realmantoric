@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Replies } from "@/components/social/Replies";
@@ -6,7 +7,15 @@ import { Thread } from "@/components/social/Thread";
 import { getThread, listReplies } from "@/lib/queries";
 import { findRoom } from "@/lib/rooms";
 import { findTag } from "@/lib/tags";
-import { requireMember } from "@/lib/viewer";
+import { getViewer, isApproved, requireMember } from "@/lib/viewer";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const viewer = await getViewer();
+  const { id } = await params;
+  if (!isApproved(viewer) || !/^\d{1,15}$/.test(id)) return {};
+  const thread = await getThread(Number(id), viewer.id);
+  return { title: thread && (thread.title || thread.work?.title || `Post by ${thread.author}`) };
+}
 
 export default async function PostPage({ params }: { params: Promise<{ id: string }> }) {
   const viewer = await requireMember();

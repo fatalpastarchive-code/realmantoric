@@ -9,7 +9,7 @@ import { HUNDRED } from "@/lib/hundred";
 import { listEvents, menLetIn } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "Events | Mantoric" };
+export const metadata: Metadata = { title: "Events" };
 
 export default async function EventsPage() {
   const viewer = await requireMember();

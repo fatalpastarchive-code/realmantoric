@@ -5,7 +5,7 @@ import { BADGES, CROWN, findRank, RANKS, TEAM } from "@/lib/badges";
 import { teamHolders } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "Badges | Mantoric" };
+export const metadata: Metadata = { title: "Badges" };
 
 export default async function BadgesPage() {
   await requireMember();

@@ -327,6 +327,28 @@ export const eventGuests = sqliteTable(
   (t) => [primaryKey({ columns: [t.eventId, t.memberId] })],
 );
 
+/** A phone or browser that wants notifications. The address is given out by its maker and only reaches that device. */
+export const devices = sqliteTable(
+  "devices",
+  {
+    endpoint: text("endpoint").primaryKey(),
+    memberId: integer("member_id")
+      .notNull()
+      .references(() => members.id, { onDelete: "cascade" }),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("devices_member_idx").on(t.memberId)],
+);
+
+/** Keys the site makes for itself on first use. Never sent to a browser, apart from the public half of a pair. */
+export const siteKeys = sqliteTable("site_keys", {
+  id: text("id").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+});
+
 /** How much a member did in one window of time. Old rows are swept away as new ones come in. */
 export const hits = sqliteTable(
   "hits",

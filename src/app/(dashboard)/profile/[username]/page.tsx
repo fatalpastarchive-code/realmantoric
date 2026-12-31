@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Score, ShelfList } from "@/components/shelf/ShelfList";
@@ -14,7 +15,13 @@ import { getProfile, listBadges, listJourneys, listShelf, listThreads, type Shel
 import { KIND_IDS, KINDS } from "@/lib/shelf";
 import { fullDate } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import { requireMember } from "@/lib/viewer";
+import { getViewer, isApproved, requireMember } from "@/lib/viewer";
+
+export async function generateMetadata({ params }: { params: Promise<{ username: string }> }): Promise<Metadata> {
+  const viewer = await getViewer();
+  if (!isApproved(viewer)) return {};
+  return { title: (await getProfile((await params).username, viewer.id))?.username };
+}
 
 const asRow = (s: ShelfItem) => ({
   ...s,

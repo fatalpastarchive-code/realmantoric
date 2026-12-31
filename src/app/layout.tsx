@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -12,11 +12,14 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Mantoric | Digital Gentlemen's Club",
+  // Every page names itself, and the tab reads "Mantoric | The magazine".
+  title: { default: "Mantoric", template: "Mantoric | %s" },
   description: "A quiet, text-only place for men to talk. No videos, no AI posts, no algorithm.",
 };
 
 
+
+export const viewport: Viewport = { themeColor: "#030303" };
 
 export default function RootLayout({
   children,

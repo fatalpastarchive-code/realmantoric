@@ -1,9 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ProfileForm } from "@/components/social/ProfileForm";
 import { ToggleButton } from "@/components/social/ToggleButton";
+import { PhoneSwitch } from "@/components/social/PhoneSwitch";
 import { WearPicker } from "@/components/social/WearPicker";
 import { listBadges, listMuted } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const viewer = await requireMember();
@@ -15,6 +19,7 @@ export default async function SettingsPage() {
       <section className="elite-card">
         <WearPicker name={viewer.username} wears={viewer.wears} isOwner={viewer.isOwner} has={has} />
       </section>
+      <PhoneSwitch />
       <section className="elite-card">
         <ProfileForm bio={viewer.bio} city={viewer.city} askMe={viewer.askMe} hosting={viewer.hosting} />
       </section>

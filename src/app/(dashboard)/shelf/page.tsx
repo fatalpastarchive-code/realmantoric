@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Score, ShelfList } from "@/components/shelf/ShelfList";
 import { listWorks, type WorkItem } from "@/lib/queries";
 import { asKind, KIND_IDS, KINDS, MIN_RATINGS } from "@/lib/shelf";
 import { cn } from "@/lib/utils";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "The shelf" };
 
 function right(w: WorkItem) {
   if (w.myRating) return <Score value={String(w.myRating)} label="you" mine />;

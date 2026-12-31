@@ -10,7 +10,7 @@ import { hoursSince, timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { requireMember } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "The club | Mantoric" };
+export const metadata: Metadata = { title: "The club" };
 
 const tile =
   "group flex min-h-[132px] min-w-0 flex-col [overflow-wrap:anywhere] justify-between gap-4 rounded-xl border border-border bg-card p-5 transition-colors hover:border-signal/50";

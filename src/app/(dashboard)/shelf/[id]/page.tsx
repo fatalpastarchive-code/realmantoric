@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EntryForm } from "@/components/shelf/EntryForm";
@@ -9,7 +10,14 @@ import { Prose } from "@/components/social/Prose";
 import { getEntry, getWork, listThreads, listWorkEntries, myReviewRespects } from "@/lib/queries";
 import { byline, KINDS, MIN_RATINGS } from "@/lib/shelf";
 import { timeAgo } from "@/lib/time";
-import { requireMember } from "@/lib/viewer";
+import { getViewer, isApproved, requireMember } from "@/lib/viewer";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const viewer = await getViewer();
+  const { id } = await params;
+  if (!isApproved(viewer) || !/^\d{1,15}$/.test(id)) return {};
+  return { title: (await getWork(Number(id), viewer.id))?.title };
+}
 
 export default async function WorkPage({ params }: { params: Promise<{ id: string }> }) {
   const viewer = await requireMember();

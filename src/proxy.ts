@@ -4,6 +4,8 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 const isPublicRoute = createRouteMatcher([
   '/',
   '/rules',
+  // Android reads this to know that the app and the site belong together.
+  '/.well-known/assetlinks.json',
   '/sign-in(.*)',
   '/sign-up(.*)'
 ]);

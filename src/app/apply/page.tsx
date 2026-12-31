@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/layout/Logo";
 import { SignOut } from "@/components/layout/SignOut";
 import { ApplyForm } from "@/components/social/ApplyForm";
 import { getViewer, isApproved } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Join" };
 
 const MESSAGE: Record<string, { title: string; text: string }> = {
   pending: {

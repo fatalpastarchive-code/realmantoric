@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { WordForm } from "@/components/social/WordForm";
 import { Prose } from "@/components/social/Prose";
 import { listWords } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Dictionary" };
 
 export default async function WordsPage() {
   const viewer = await requireMember();

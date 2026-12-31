@@ -4,7 +4,7 @@ import { HUNDRED } from "@/lib/hundred";
 import { menLetIn } from "@/lib/queries";
 import { requireMember } from "@/lib/viewer";
 
-export const metadata: Metadata = { title: "The magazine | Mantoric" };
+export const metadata: Metadata = { title: "The magazine" };
 
 const INSIDE = [
   { title: "The best of the month", text: "The posts and reviews members respected most, used with their permission." },

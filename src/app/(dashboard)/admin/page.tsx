@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { AdminButton } from "@/components/social/AdminButton";
 import { isWinter, listMembers, listWords, menLetIn, openReports, pendingApplications } from "@/lib/queries";
 import { HUNDRED } from "@/lib/hundred";
 import { timeAgo } from "@/lib/time";
 import { requireAdmin } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Admin" };
 
 const STATUS: Record<string, string> = { approved: "Member", denied: "Turned down", banned: "Banned" };
 

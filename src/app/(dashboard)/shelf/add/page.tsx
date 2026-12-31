@@ -1,6 +1,9 @@
+import type { Metadata } from "next";
 import { AddWorkForm } from "@/components/shelf/AddWorkForm";
 import { asKind } from "@/lib/shelf";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Add a title" };
 
 export default async function AddWorkPage({
   searchParams,

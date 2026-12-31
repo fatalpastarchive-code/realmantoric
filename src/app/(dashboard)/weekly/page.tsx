@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Composer } from "@/components/social/Composer";
 import { Replies } from "@/components/social/Replies";
@@ -6,6 +7,8 @@ import { Thread } from "@/components/social/Thread";
 import { listReplies, listThreads } from "@/lib/queries";
 import { fullDate } from "@/lib/time";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Topic of the week" };
 
 export default async function WeeklyPage() {
   const viewer = await requireMember();

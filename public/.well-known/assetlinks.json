@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.mantoric.app",
+      "sha256_cert_fingerprints": [
+        "1C:63:48:C7:86:52:39:E6:14:46:82:63:18:1D:8D:6B:1D:56:00:2B:43:9C:CB:2D:37:5A:02:13:04:BB:B1:D9"
+      ]
+    }
+  }
+]

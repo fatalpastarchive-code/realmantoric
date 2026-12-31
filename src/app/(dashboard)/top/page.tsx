@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { TierList } from "@/components/shelf/TierList";
 import { topWorks } from "@/lib/queries";
 import { asKind, KIND_IDS, KINDS, MIN_RATINGS } from "@/lib/shelf";
 import { cn } from "@/lib/utils";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "What the club loves" };
 
 export default async function TopPage({
   searchParams,

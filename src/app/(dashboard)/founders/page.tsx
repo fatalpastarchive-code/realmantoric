@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Crest } from "@/components/social/Crest";
 import { FOUNDERS, listFounders, menLetIn } from "@/lib/queries";
 import { fullDate } from "@/lib/time";
 import { requireMember } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Founders" };
 
 export default async function FoundersPage() {
   await requireMember();

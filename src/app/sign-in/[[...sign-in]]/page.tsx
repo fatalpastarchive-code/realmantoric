@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import { SignIn } from "@clerk/nextjs";
 import { Logo } from "@/components/layout/Logo";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default function SignInPage() {
   return (

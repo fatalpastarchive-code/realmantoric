@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Logo } from "@/components/layout/Logo";
 
-export const metadata: Metadata = { title: "House rules | Mantoric" };
+export const metadata: Metadata = { title: "House rules" };
 
 const RULES = [
   { title: "Write it yourself", text: "No AI-written posts or replies. Clumsy and honest beats polished and empty." },

@@ -43,6 +43,13 @@
       "when": 1798663602701,
       "tag": "0005_wears",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798666356736,
+      "tag": "0006_devices",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { Composer } from "@/components/social/Composer";
 import { ThreadList } from "@/components/social/Thread";
@@ -12,6 +13,16 @@ import { findTag } from "@/lib/tags";
 import { hoursSince } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { requireMember } from "@/lib/viewer";
+
+type Search = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export async function generateMetadata({ searchParams }: Search): Promise<Metadata> {
+  const params = await searchParams;
+  const search = one(params.q)?.trim().slice(0, 60);
+  if (search) return { title: `Search: ${search}` };
+  const place = findTag(one(params.tag)) ?? findRoom(one(params.room));
+  return { title: place?.name ?? (one(params.show) === "following" ? "Following" : "The Main Hall") };
+}
 
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 
