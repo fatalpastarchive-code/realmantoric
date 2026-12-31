@@ -11,6 +11,15 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["web-push"],
   async headers() {
     return [
+      {
+        // Phones only offer to install a file that is announced as an app.
+        source: "/mantoric.apk",
+        headers: [
+          { key: "Content-Type", value: "application/vnd.android.package-archive" },
+          { key: "Content-Disposition", value: 'attachment; filename="mantoric.apk"' },
+          { key: "Cache-Control", value: "no-cache" },
+        ],
+      },
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache" }] },
       {
         source: "/:path*",

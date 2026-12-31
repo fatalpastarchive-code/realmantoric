@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { User, Settings, ScrollText, LogOut, Bookmark, Palette, ChevronDown, Check } from "lucide-react";
+import { User, Settings, ScrollText, Smartphone, LogOut, Bookmark, Palette, ChevronDown, Check } from "lucide-react";
 import { useClerk } from "@clerk/nextjs";
 import { cn } from "@/lib/utils";
 import { Crest } from "@/components/social/Crest";
@@ -142,6 +142,14 @@ export function ProfileDropdown({ username, wears }: { username: string; wears: 
             >
               <ScrollText className="w-4 h-4 text-muted-foreground" />
               <span>House rules</span>
+            </Link>
+            <Link
+              href="/download"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-semibold text-foreground/70 hover:text-foreground hover:bg-secondary/40 transition-all duration-200"
+            >
+              <Smartphone className="w-4 h-4 text-muted-foreground" />
+              <span>Get the app</span>
             </Link>
           </div>
 

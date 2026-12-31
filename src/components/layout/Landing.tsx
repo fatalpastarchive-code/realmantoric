@@ -69,9 +69,14 @@ export function Landing({ winter }: { winter: boolean }) {
               </Button>
             </SignInButton>
           )}
-          <Link href="/rules" className="text-sm font-medium text-white/60 underline-offset-4 hover:text-white hover:underline">
-            Read the house rules
-          </Link>
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-3">
+            <Link href="/rules" className="text-sm font-medium text-white/60 underline-offset-4 hover:text-white hover:underline">
+              Read the house rules
+            </Link>
+            <Link href="/download" className="text-sm font-medium text-white/60 underline-offset-4 hover:text-white hover:underline">
+              Get the app
+            </Link>
+          </div>
         </div>
         
 
